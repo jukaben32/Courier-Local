@@ -19,7 +19,7 @@ describe("evaluarEstadoEnvio", () => {
     expect(textos({ avisados24h: 250 })).toContain("rojo: Se llegó al límite");
   });
   it("pendientes dentro y fuera de horario", () => {
-    expect(textos({ pendientes: 3 })).toContain("3 paquetes escaneados sin aviso");
+    expect(textos({ pendientes: 3 })).toContain("3 paquetes con repartidor sin aviso");
     expect(textos({ pendientes: 3, ahora: new Date("2026-11-30T01:00:00Z") })).toContain("Fuera del horario");
   });
   it("fallidos", () => expect(textos({ fallidosHoy: 2 })).toContain("2 personas con aviso fallido"));

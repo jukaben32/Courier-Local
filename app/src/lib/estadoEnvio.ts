@@ -6,7 +6,7 @@ import type { ConfigRitmo } from "./whatsapp/proveedor";
 export interface EntradaEstadoEnvio {
   /** true mientras falten las claves de Meta. */
   simulado: boolean;
-  /** Escaneados que aún no tienen aviso. */
+  /** Paquetes con repartidor que aún no tienen aviso. */
   pendientes: number;
   avisados24h: number;
   fallidosHoy: number;
@@ -34,7 +34,7 @@ export function evaluarEstadoEnvio(e: EntradaEstadoEnvio): EstadoEnvio {
   if (e.pendientes > 0 && (hora < horaDesde || hora >= horaHasta)) {
     alertas.push({ nivel: "ambar", texto: `Fuera del horario de envío (de ${horaDesde}:00 a ${horaHasta}:00).` });
   } else if (e.pendientes > 0) {
-    alertas.push({ nivel: "ambar", texto: `Hay ${e.pendientes} paquetes escaneados sin aviso: usa "Enviar avisos" en Paquetes.` });
+    alertas.push({ nivel: "ambar", texto: `Hay ${e.pendientes} paquetes con repartidor sin aviso: revísalos y envíalos en "Revisar y avisar".` });
   }
   if (e.fallidosHoy > 0) alertas.push({ nivel: "ambar", texto: `${e.fallidosHoy} personas con aviso fallido hoy.` });
   if (alertas.length === 0) alertas.push({ nivel: "verde", texto: "Todo al día." });

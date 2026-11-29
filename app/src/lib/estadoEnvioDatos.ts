@@ -33,7 +33,6 @@ export async function leerEstadoEnvio(supabase: Supabase): Promise<DatosEstadoEn
       .from("paquetes")
       .select("id", { count: "exact", head: true })
       .eq("estado", "recibido")
-      .not("escaneado_en", "is", null)
       .not("repartidor_asignado_id", "is", null),
   ]);
 

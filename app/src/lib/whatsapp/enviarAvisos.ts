@@ -5,6 +5,7 @@ import { enviarPorWhatsApp } from "./cliente";
 import { horaLocalRD } from "./mensajes";
 import { telefonosQueDijeronNo } from "./optout";
 import { PLANTILLAS } from "./plantillas";
+import { estadosPlantillas, motivoNoAprobada } from "./plantillasMeta";
 import { ritmoDesdeEntorno } from "./proveedor";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -41,6 +42,10 @@ async function enviar(admin: Admin, paquetes: PaqueteNuevo[], plantilla: string,
   if (hora < ritmo.horaDesde || hora >= ritmo.horaHasta) {
     return nada(`Fuera del horario de envío (de ${ritmo.horaDesde}:00 a ${ritmo.horaHasta}:00). Queda pendiente.`);
   }
+
+  // Sin plantilla aprobada Meta rechaza el envío: se avisa claro y los paquetes quedan pendientes
+  const noAprobada = motivoNoAprobada(await estadosPlantillas(), plantilla);
+  if (noAprobada) return nada(noAprobada);
 
   const conRepartidor = paquetes.filter((p) => telefonoParaCliente(p.repartidores?.telefono));
   if (conRepartidor.length === 0) return nada("El repartidor no tiene un teléfono válido. Ponlo en Repartidores.");
@@ -80,7 +85,7 @@ async function enviar(admin: Admin, paquetes: PaqueteNuevo[], plantilla: string,
   return { enviados, fallidos: resultados.length - enviados, motivo: fallo ?? motivo };
 }
 
-/** Aviso de un paquete recién escaneado (o aviso de cambio de repartidor). */
+/** Aviso de un paquete (o aviso de cambio de repartidor). */
 export async function avisarPaquete(paqueteId: string, cambio: boolean, ahora: Date = new Date()): Promise<ResultadoAvisos> {
   const admin = createAdminClient();
   const { data } = await admin.from("paquetes").select(CAMPOS).eq("id", paqueteId);
@@ -88,18 +93,32 @@ export async function avisarPaquete(paqueteId: string, cambio: boolean, ahora: D
   return enviar(admin, (data ?? []) as unknown as PaqueteNuevo[], plantilla, ahora);
 }
 
-/** Lo escaneado que quedó sin avisar (fuera de horario, sin teléfono, falló el envío). */
-export async function enviarPendientes(ahora: Date = new Date()): Promise<ResultadoAvisos> {
+/**
+ * Avisa a todos los clientes con paquetes "recibido" que ya tienen repartidor (lo asignó el listado
+ * por sector o la oficina). Si se pasan repartidores, solo los de ellos.
+ */
+export async function enviarPendientes(ahora: Date = new Date(), repartidorIds?: string[]): Promise<ResultadoAvisos> {
   const admin = createAdminClient();
-  const { data } = await admin
+  let consulta = admin
     .from("paquetes")
     .select(CAMPOS)
     .eq("estado", "recibido")
-    .not("escaneado_en", "is", null)
     .not("repartidor_asignado_id", "is", null)
     .order("fecha_recibido")
-    .limit(1000);
+    .limit(2000);
+  if (repartidorIds?.length) consulta = consulta.in("repartidor_asignado_id", repartidorIds);
+  const { data } = await consulta;
   const paquetes = (data ?? []) as unknown as PaqueteNuevo[];
   if (paquetes.length === 0) return { enviados: 0, fallidos: 0, motivo: "No hay avisos pendientes." };
   return enviar(admin, paquetes, PLANTILLAS.avisoLlegada.nombre, ahora);
+}
+
+/** Paquetes ya avisados que pasaron a otro repartidor: el cliente recibe el número nuevo (uno por persona). */
+export async function avisarCambio(paqueteIds: string[], ahora: Date = new Date()): Promise<ResultadoAvisos> {
+  if (paqueteIds.length === 0) return { enviados: 0, fallidos: 0 };
+  const admin = createAdminClient();
+  const { data } = await admin.from("paquetes").select(CAMPOS).in("id", paqueteIds).neq("estado", "recibido");
+  const paquetes = (data ?? []) as unknown as PaqueteNuevo[];
+  if (paquetes.length === 0) return { enviados: 0, fallidos: 0 };
+  return enviar(admin, paquetes, PLANTILLAS.cambioRepartidor.nombre, ahora);
 }

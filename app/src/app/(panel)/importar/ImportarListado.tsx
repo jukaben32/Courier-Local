@@ -92,7 +92,7 @@ export function ImportarListado({ sectores }: { sectores: SectorOpcion[] }) {
         <p className="text-xl font-semibold text-verde">{resultado.importadas} paquetes importados</p>
         {!!resultado.yaRegistradas && <p className="text-sm text-tinta-2">{resultado.yaRegistradas} ya estaban registrados y se dejaron como estaban.</p>}
         {!!resultado.sinRepartidor && (
-          <p className="text-sm text-rojo">{resultado.sinRepartidor} quedaron sin repartidor (sin sector o sector sin ruta): asígnalos en Paquetes.</p>
+          <p className="text-sm text-rojo">{resultado.sinRepartidor} quedaron sin repartidor (sin sector o sector sin ruta): asígnalos en Revisar y avisar.</p>
         )}
         {!!resultado.omitidas?.length && (
           <div>
@@ -107,8 +107,8 @@ export function ImportarListado({ sectores }: { sectores: SectorOpcion[] }) {
           </div>
         )}
         <div className="flex flex-wrap gap-3">
-          <Link href="/paquetes" className="rounded-lg bg-tinta px-4 py-2.5 font-semibold text-white hover:bg-tinta/90">
-            Ir a Paquetes y enviar avisos
+          <Link href="/reparto" className="rounded-lg bg-tinta px-4 py-2.5 font-semibold text-white hover:bg-tinta/90">
+            Revisar el reparto y enviar avisos
           </Link>
           <button type="button" onClick={() => setResultado(null)} className="rounded-lg border border-linea px-4 py-2.5 font-semibold">
             Ver la vista previa otra vez
