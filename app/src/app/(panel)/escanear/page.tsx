@@ -12,6 +12,12 @@ export default async function PaginaEscanear() {
   const supabase = await createClient();
   const { data: ultima } = await supabase.from("importaciones").select("id").order("created_at", { ascending: false }).limit(1).maybeSingle();
 
+  const { data: repartidores } = await supabase
+    .from("repartidores")
+    .select("id, nombre, telefono")
+    .eq("activo", true)
+    .order("nombre");
+
   let filas: Fila[] = [];
   if (ultima) {
     const { data } = await supabase
@@ -39,12 +45,13 @@ export default async function PaginaEscanear() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-3xl font-semibold">Recepción por escáner</h1>
+        <h1 className="text-3xl font-semibold">Entregar paquetes al repartidor</h1>
         <p className="text-sm text-tinta-2">
-          Escanea cada paquete que llega. La pantalla dice a qué repartidor va y marca lo recibido del último listado importado.
+          Elige el repartidor y escanea sus paquetes. Cada escaneo le avisa al cliente por WhatsApp con el teléfono de ese repartidor.
         </p>
       </div>
       <Escaner
+        repartidores={repartidores ?? []}
         total={total}
         escaneados={escaneados}
         porRepartidor={[...porRepartidor.entries()].map(([nombre, v]) => ({ nombre, ...v })).sort((a, b) => a.nombre.localeCompare(b.nombre))}

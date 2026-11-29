@@ -65,7 +65,7 @@ export default async function PaginaSimulador() {
       <div>
         <h1 className="text-3xl font-semibold">Simulador de WhatsApp</h1>
         <p className="max-w-2xl text-sm text-tinta-2">
-          Mientras no estén las claves de YCloud, aquí se responde en nombre del cliente para probar toda la conversación.
+          Mientras no estén las claves de Meta, aquí se responde en nombre del cliente para probar toda la conversación.
           Cada botón hace lo mismo que hará el cliente desde su WhatsApp, con el mismo código del webhook real.
         </p>
       </div>

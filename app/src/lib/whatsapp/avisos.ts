@@ -1,6 +1,6 @@
-// Armado de los avisos de llegada, compartido por el botón "Enviar avisos" y por las tandas
-// del goteo: un solo mensaje por persona (con todos sus paquetes recibidos).
+// Armado de los avisos: un solo mensaje por persona y repartidor, con el teléfono de ese repartidor.
 
+import { formatearTelefono, normalizarTelefonoRD } from "../telefono";
 import { cuerpoPlantilla, type MensajeSaliente, type ResultadoEnvio } from "./envio";
 import { PLANTILLAS, parametrosAvisoLlegada } from "./plantillas";
 
@@ -10,6 +10,13 @@ export interface PaqueteNuevo {
   nombre_etiqueta: string;
   destinatario_id: string;
   destinatarios: { telefono: string } | null;
+  repartidores: { telefono: string | null } | null;
+}
+
+/** El teléfono del repartidor como se le muestra al cliente; null si no sirve. */
+export function telefonoParaCliente(crudo: string | null | undefined): string | null {
+  const normalizado = crudo ? normalizarTelefonoRD(crudo) : null;
+  return normalizado ? formatearTelefono(normalizado) : null;
 }
 
 /** Agrupa por persona, respetando el orden de llegada. Las personas sin teléfono se cuentan aparte. */
@@ -22,13 +29,17 @@ export function agruparAvisos(nuevos: PaqueteNuevo[]): { grupos: PaqueteNuevo[][
   return { grupos, sinTelefono: porPersona.size - grupos.length };
 }
 
-export function mensajesDeAvisos(grupos: PaqueteNuevo[][]): MensajeSaliente[] {
+export function mensajesDeAvisos(grupos: PaqueteNuevo[][], plantilla: string = PLANTILLAS.avisoLlegada.nombre): MensajeSaliente[] {
   return grupos.map((grupo) => ({
     telefono: grupo[0].destinatarios!.telefono,
     externalId: grupo[0].destinatario_id,
     cuerpo: cuerpoPlantilla(
-      PLANTILLAS.avisoLlegada.nombre,
-      parametrosAvisoLlegada(grupo[0].nombre_etiqueta, grupo.map((p) => p.numero_guia))
+      plantilla,
+      parametrosAvisoLlegada(
+        grupo[0].nombre_etiqueta,
+        grupo.map((p) => p.numero_guia),
+        telefonoParaCliente(grupo[0].repartidores?.telefono) ?? ""
+      )
     ),
   }));
 }
@@ -37,7 +48,8 @@ export function mensajesDeAvisos(grupos: PaqueteNuevo[][]): MensajeSaliente[] {
 export function historialDeAvisos(
   grupos: PaqueteNuevo[][],
   mensajes: MensajeSaliente[],
-  resultados: ResultadoEnvio[]
+  resultados: ResultadoEnvio[],
+  plantilla: string = PLANTILLAS.avisoLlegada.nombre
 ): { filas: Record<string, unknown>[]; idsAvisados: string[] } {
   const filas: Record<string, unknown>[] = [];
   const idsAvisados: string[] = [];
@@ -49,10 +61,9 @@ export function historialDeAvisos(
         telefono: mensajes[i].telefono,
         direccion: "saliente",
         tipo: "aviso",
-        plantilla: PLANTILLAS.avisoLlegada.nombre,
+        plantilla,
         estado: r.ok ? "enviado" : "fallido",
         proveedor_id: r.id ?? null,
-        sesion: r.sesion ?? null,
         error: r.error ?? null,
       });
       if (r.ok) idsAvisados.push(p.id);

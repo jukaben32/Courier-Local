@@ -1,4 +1,4 @@
-// Horas exactas de entrega para la versión de prueba con OpenWA.
+// Horas exactas de entrega.
 // En vez de las 3 franjas fijas, el cliente elige un bloque de una hora entre las 9 am y las 7 pm
 // (o escribe la hora). Todo son funciones puras para poder probarlas sin reloj ni base de datos.
 

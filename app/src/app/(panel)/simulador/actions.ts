@@ -17,7 +17,7 @@ const Respuesta = z.discriminatedUnion("tipo", [
 
 export type RespuestaSimulada = z.infer<typeof Respuesta>;
 
-/** Hace lo mismo que hará el webhook de YCloud cuando un cliente toque un botón o escriba. */
+/** Hace lo mismo que el webhook de Meta cuando un cliente toque un botón o escriba. */
 export async function simularRespuesta(telefono: string, respuesta: RespuestaSimulada): Promise<string> {
   const usuario = await obtenerUsuarioActual();
   if (!usuario || !esOficina(usuario)) return "No tienes permiso.";

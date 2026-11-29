@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 const ESTADOS_POR_ENTREGAR = ["recibido", "notificado", "confirmado", "en_ruta", "intento_fallido"];
 const ORDEN_FRANJA: Record<string, number> = { AM: 1, MID: 2, PM: 3 };
 const ETIQUETA_FRANJA: Record<string, string> = { AM: "9 am a 12 pm", MID: "12 pm a 3 pm", PM: "3 pm a 6 pm" };
-// Las horas exactas (versión OpenWA) van después de las franjas fijas y se ordenan entre sí
+// Las horas exactas van después de las franjas fijas y se ordenan entre sí
 const SIN_HORARIO = 999;
 const TEXTO_AVISO: Record<EstadoAviso | "ninguno", string> = {
   ninguno: "Todavía sin aviso",

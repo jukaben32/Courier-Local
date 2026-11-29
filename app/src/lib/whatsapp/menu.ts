@@ -1,4 +1,4 @@
-// Menú numerado de las respuestas por texto (OpenWA no tiene botones).
+// Menú numerado de las respuestas por texto.
 // Cada mensaje con opciones guarda su menú (tabla menus_whatsapp); cuando el cliente responde "3"
 // se busca qué era la opción 3 de ESE menú. Funciones puras, sin base de datos.
 

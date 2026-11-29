@@ -61,7 +61,6 @@ export async function POST(request: Request) {
     contenido: texto,
     plantilla: PLANTILLA,
     proveedor_id: envio.id ?? null,
-    sesion: envio.sesion ?? null,
     error: envio.error ?? null,
   });
   if (!envio.ok) return falla("No se pudo enviar el aviso. Llámalo o escríbele directo.", 502);

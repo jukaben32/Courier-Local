@@ -19,7 +19,7 @@ function manana8am(ahora: Date): Date {
 
 /**
  * Prueba las tareas automáticas "como si" hubiera pasado el tiempo indicado, sin esperar días.
- * Solo funciona en modo de prueba (sin las claves de YCloud).
+ * Solo funciona en modo de prueba (sin las claves de Meta).
  */
 export async function probarTareas(adelanto: AdelantoReloj): Promise<string> {
   const usuario = await obtenerUsuarioActual();

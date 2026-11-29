@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { cuerpoBotones, cuerpoPlantilla, enviarMensajes, type ConfigEnvio, type MensajeSaliente } from "../whatsapp/envio";
-import { firmaYCloudValida } from "../whatsapp/firma";
+import { firmaMetaValida } from "../whatsapp/firma";
 import {
   franjasDisponibles,
-  interpretarEvento,
+  interpretarAvisoMeta,
   opcionesFranjas,
   tituloFranja,
   type Franja,
@@ -43,77 +43,81 @@ describe("plantillas", () => {
     expect(textoGuias(["A1"])).toBe("guía A1");
     expect(textoGuias(["A1", "A2"])).toBe("2 paquetes: A1, A2");
     expect(textoGuias(["A", "B", "C", "D"])).toBe("4 paquetes");
-    expect(parametrosAvisoLlegada("María Pérez", ["A1"])).toEqual(["María", "guía A1", "María Pérez"]);
+    expect(parametrosAvisoLlegada("María Pérez", ["A1"], "809-555-0101")).toEqual(["María", "guía A1", "809-555-0101"]);
   });
 
   it("reconoce el botón tocado aunque cambien tildes o mayúsculas", () => {
     expect(accionDeBoton("Reprogramar entrega")).toBe("coordinar");
-    expect(accionDeBoton("12:00 PM a 3:00 pm")).toBe("franja:MID");
     expect(accionDeBoton("PASO A BUSCARLO")).toBe("retiro");
-    expect(accionDeBoton("Otra persona lo recibe")).toBe("otra_persona");
     expect(accionDeBoton("Reprogramar entrega")).toBe("coordinar");
     expect(accionDeBoton("hola")).toBeNull();
   });
 });
 
-describe("interpretarEvento (webhook de YCloud)", () => {
-  const entrante = (mensaje: object) => ({
-    id: "evt_1",
-    type: "whatsapp.inbound_message.received",
-    whatsappInboundMessage: { from: "+18295550123", ...mensaje },
+describe("interpretarAvisoMeta (webhook de Meta)", () => {
+  const aviso = (value: object, field = "messages") => ({
+    entry: [{ changes: [{ field, value: { metadata: { phone_number_id: "111" }, ...value } }] }],
+  });
+  const entrante = (mensaje: object) => aviso({ messages: [{ id: "wamid.1", from: "18295550123", ...mensaje }] });
+
+  it("entiende texto, ubicación, botón y foto", () => {
+    expect(interpretarAvisoMeta(entrante({ type: "text", text: { body: "entre 2 y 4" } }))).toEqual([
+      { eventoId: "wamid.1", clase: "entrante", telefono: "8295550123", texto: "entre 2 y 4" },
+    ]);
+    expect(interpretarAvisoMeta(entrante({ type: "location", location: { latitude: 18.45, longitude: -69.3 } }))[0]).toMatchObject({
+      ubicacion: { lat: 18.45, lng: -69.3 },
+    });
+    expect(interpretarAvisoMeta(entrante({ type: "button", button: { text: "Reprogramar entrega" } }))[0]).toMatchObject({
+      boton: { tipo: "accion", accion: "coordinar" },
+    });
+    expect(interpretarAvisoMeta(entrante({ type: "image", image: { id: "999" } }))[0]).toMatchObject({ adjunto: "foto", archivoId: "999" });
+    expect(interpretarAvisoMeta(entrante({ type: "audio" }))[0]).toMatchObject({ adjunto: "audio" });
   });
 
-  it("entiende botón de plantilla, botón interactivo, ubicación y texto", () => {
-    expect(interpretarEvento(entrante({ type: "button", button: { text: "Reprogramar entrega" } }))).toEqual({
-      eventoId: "evt_1", clase: "entrante", entrante: { telefono: "8295550123", tipo: "accion", accion: "coordinar" },
-    });
-    expect(interpretarEvento(entrante({ type: "button", button: { text: "3:00 pm a 6:00 pm" } }))).toMatchObject({
-      entrante: { tipo: "franja", codigo: "PM" },
-    });
-    expect(interpretarEvento(entrante({ type: "interactive", interactive: { button_reply: { id: "franja:PM" } } }))).toMatchObject({
-      entrante: { tipo: "franja", codigo: "PM" },
-    });
-    expect(interpretarEvento(entrante({ type: "location", location: { latitude: 18.45, longitude: -69.3 } }))).toMatchObject({
-      entrante: { tipo: "ubicacion", lat: 18.45, lng: -69.3 },
-    });
-    expect(interpretarEvento(entrante({ type: "text", text: { body: "hola" } }))).toMatchObject({
-      entrante: { tipo: "texto", texto: "hola" },
-    });
+  it("traduce los estados y da un id distinto a cada uno", () => {
+    const eventos = interpretarAvisoMeta(
+      aviso({
+        statuses: [
+          { id: "m1", status: "read" },
+          { id: "m2", status: "failed", errors: [{ code: 131031, title: "Business Account locked" }] },
+        ],
+      })
+    );
+    expect(eventos).toEqual([
+      { eventoId: "m1:leido", clase: "estado", mensajeId: "m1", estado: "leido", error: null },
+      { eventoId: "m2:fallido", clase: "estado", mensajeId: "m2", estado: "fallido", error: "Business Account locked (código 131031)" },
+    ]);
   });
 
-  it("ignora números de otro país y deja entrante en null", () => {
-    const e = interpretarEvento({ ...entrante({ type: "text", text: { body: "x" } }), whatsappInboundMessage: { from: "+573001234567", type: "text", text: { body: "x" } } });
-    expect(e).toMatchObject({ clase: "entrante", entrante: null });
-  });
-
-  it("traduce los estados de entrega", () => {
-    const e = interpretarEvento({ id: "evt_2", type: "whatsapp.message.updated", whatsappMessage: { id: "m1", status: "failed", errorMessage: "No existe" } });
-    expect(e).toEqual({ eventoId: "evt_2", clase: "estado", mensajeId: "m1", estado: "fallido", error: "No existe" });
-    expect(interpretarEvento({ id: "evt_3", type: "whatsapp.message.updated", whatsappMessage: { id: "m1", status: "read" } })).toMatchObject({ estado: "leido" });
-    expect(interpretarEvento({ id: "evt_4", type: "otra.cosa" })).toBeNull();
-    expect(interpretarEvento(null)).toBeNull();
+  it("ignora otro número del negocio, otros países, otros campos y basura", () => {
+    const texto = entrante({ type: "text", text: { body: "x" } });
+    expect(interpretarAvisoMeta(texto, "222")).toEqual([]);
+    expect(interpretarAvisoMeta(texto, "111")).toHaveLength(1);
+    expect(interpretarAvisoMeta(entrante({ from: "573001234567", type: "text", text: { body: "x" } }))).toEqual([]);
+    expect(interpretarAvisoMeta(aviso({ statuses: [{ id: "m", status: "read" }] }, "account_alerts"))).toEqual([]);
+    expect(interpretarAvisoMeta(null)).toEqual([]);
   });
 });
 
-describe("firmaYCloudValida", () => {
-  const secreto = "whsec_prueba";
+describe("firmaMetaValida", () => {
+  const secreto = "secreto";
   const cuerpo = '{"id":"evt_1"}';
-  const firmar = (t: string) => `t=${t},s=${createHmac("sha256", secreto).update(`${t}.${cuerpo}`).digest("hex")}`;
+  const firma = "sha256=" + createHmac("sha256", secreto).update(cuerpo).digest("hex");
 
   it("acepta la firma correcta y rechaza cuerpos alterados, firmas falsas y secretos vacíos", () => {
-    expect(firmaYCloudValida(cuerpo, firmar("1700000000"), secreto)).toBe(true);
-    expect(firmaYCloudValida('{"id":"evt_2"}', firmar("1700000000"), secreto)).toBe(false);
-    expect(firmaYCloudValida(cuerpo, `t=1700000000,s=${"a".repeat(64)}`, secreto)).toBe(false);
-    expect(firmaYCloudValida(cuerpo, null, secreto)).toBe(false);
-    expect(firmaYCloudValida(cuerpo, firmar("1700000000"), "")).toBe(false);
+    expect(firmaMetaValida(cuerpo, firma, secreto)).toBe(true);
+    expect(firmaMetaValida('{"id":"evt_2"}', firma, secreto)).toBe(false);
+    expect(firmaMetaValida(cuerpo, `sha256=${"a".repeat(64)}`, secreto)).toBe(false);
+    expect(firmaMetaValida(cuerpo, null, secreto)).toBe(false);
+    expect(firmaMetaValida(cuerpo, firma, "")).toBe(false);
   });
 });
 
 describe("enviarMensajes (envío masivo)", () => {
   const mensajes = (n: number): MensajeSaliente[] =>
     Array.from({ length: n }, (_, i) => ({ telefono: `829555${String(i).padStart(4, "0")}`, cuerpo: cuerpoPlantilla("aviso_paquete_llegada", ["A", "B", "C"]) }));
-  const respuestaOk = (id: string) => new Response(JSON.stringify({ id }), { status: 200 });
-  const base: Omit<ConfigEnvio, "fetchFn"> = { apiKey: "k", desde: "+18095550000", esperar: async () => {} };
+  const respuestaOk = (id: string) => new Response(JSON.stringify({ messages: [{ id }] }), { status: 200 });
+  const base: Omit<ConfigEnvio, "fetchFn"> = { token: "k", phoneNumberId: "111", esperar: async () => {} };
 
   it("envía 300 mensajes sin pasar del límite de peticiones simultáneas y en orden", async () => {
     let activas = 0;
@@ -135,7 +139,7 @@ describe("enviarMensajes (envío masivo)", () => {
     expect(maxActivas).toBeGreaterThan(1);
   });
 
-  it("reintenta cuando YCloud pide esperar (429) y respeta Retry-After", async () => {
+  it("reintenta cuando Meta pide esperar (429) y respeta Retry-After", async () => {
     const esperar = vi.fn(async () => {});
     const fetchFn = vi
       .fn()
@@ -160,14 +164,15 @@ describe("enviarMensajes (envío masivo)", () => {
     expect(fetchFn).toHaveBeenCalledTimes(3);
   });
 
-  it("agota los reintentos con errores 500 y manda el X-API-Key", async () => {
+  it("agota los reintentos con errores 500 y manda el token", async () => {
     const mock = vi.fn(async () => new Response("{}", { status: 503 }));
     const [r] = await enviarMensajes(mensajes(1), { ...base, fetchFn: mock as unknown as typeof fetch });
     expect(r.ok).toBe(false);
     expect(mock).toHaveBeenCalledTimes(4);
     const init = (mock.mock.calls[0] as unknown[])[1] as RequestInit;
-    expect((init.headers as Record<string, string>)["X-API-Key"]).toBe("k");
-    expect(JSON.parse(init.body as string)).toMatchObject({ from: "+18095550000", to: "+18295550000", type: "template" });
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer k");
+    expect(JSON.parse(init.body as string)).toMatchObject({ messaging_product: "whatsapp", to: "18295550000", type: "template" });
+    expect((mock.mock.calls[0] as unknown[])[0]).toBe("https://graph.facebook.com/v27.0/111/messages");
   });
 
   it("limita los botones a 3", () => {

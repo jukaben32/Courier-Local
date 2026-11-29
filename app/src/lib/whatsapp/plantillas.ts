@@ -11,12 +11,6 @@ export const ACCION_COORDINAR = "coordinar";
 export const ACCION_RETIRO = "retiro";
 export const ACCION_OTRA_PERSONA = "otra_persona";
 
-// Botones de horario dentro de las plantillas. El texto es el que ve el cliente; la acción lleva el
-// código de la franja (tabla "franjas"). Si se cambian las franjas hay que recrear estas plantillas en Meta.
-const BTN_AM = { texto: "9:00 am a 12:00 pm", accion: "franja:AM" };
-const BTN_MID = { texto: "12:00 pm a 3:00 pm", accion: "franja:MID" };
-const BTN_PM = { texto: "3:00 pm a 6:00 pm", accion: "franja:PM" };
-
 export interface PlantillaDef {
   nombre: string;
   idioma: "es";
@@ -29,17 +23,28 @@ export interface PlantillaDef {
 }
 
 export const PLANTILLAS = {
+  // Primer mensaje: dice con qué repartidor está el paquete y pide ubicación y hora escrita.
   avisoLlegada: {
-    nombre: "aviso_paquete_llegada",
+    nombre: "aviso_repartidor",
     idioma: "es",
     categoria: "UTILITY",
-    // El camión llega al mediodía, así que el primer día solo se ofrecen las franjas de la tarde.
-    // El 98 % pide entrega a domicilio: el horario va directo, sin preguntar antes cómo quiere recibirlo.
     cuerpo:
-      "Hola {{1}}, tu paquete de Temu ({{2}}) ya llegó a San Pedro de Macorís. ¿Cuándo te lo llevamos? " +
-      "Ten a mano la cédula de {{3}}: se la pedirá el repartidor.",
-    ejemplos: ["María", "guía CR2026-48213", "María Altagracia Pérez"],
-    botones: [BTN_MID, BTN_PM, { texto: "Otra persona lo recibe", accion: ACCION_OTRA_PERSONA }],
+      "Hola {{1}}, tu paquete de Temu ({{2}}) ya llegó a San Pedro de Macorís y lo tiene tu repartidor de Silpopack, " +
+      "teléfono {{3}}. Para llevártelo, respóndenos con tu ubicación 📍 (o tu dirección exacta) y la hora en que puedes " +
+      "recibirlo, por ejemplo: entre 2 y 4. Cualquier pregunta, escríbele o llámale a tu repartidor.",
+    ejemplos: ["María", "guía CR2026-48213", "809-555-0101"],
+    botones: [],
+  },
+  // El paquete ya avisado pasó a otro repartidor
+  cambioRepartidor: {
+    nombre: "cambio_repartidor",
+    idioma: "es",
+    categoria: "UTILITY",
+    cuerpo:
+      "Hola {{1}}, hubo un cambio: tu paquete de Temu ({{2}}) ahora lo lleva otro repartidor de Silpopack. " +
+      "Su teléfono es {{3}}, escríbele o llámale para cualquier pregunta.",
+    ejemplos: ["María", "guía CR2026-48213", "809-555-0102"],
+    botones: [],
   },
   recordatorio: {
     nombre: "recordatorio_coordinar",
@@ -47,9 +52,9 @@ export const PLANTILLAS = {
     categoria: "UTILITY",
     cuerpo:
       "Hola {{1}}, todavía tienes un paquete de Temu esperando ({{2}}). " +
-      "Elige el horario en que te lo llevamos.",
+      "Respóndenos con tu ubicación y la hora en que puedes recibirlo, por ejemplo: entre 2 y 4.",
     ejemplos: ["María", "guía CR2026-48213"],
-    botones: [BTN_AM, BTN_MID, BTN_PM, { texto: "Paso a buscarlo", accion: ACCION_RETIRO }],
+    botones: [{ texto: "Paso a buscarlo", accion: ACCION_RETIRO }],
   },
   ultimoDia: {
     nombre: "ultimo_dia_paquete",
@@ -57,9 +62,9 @@ export const PLANTILLAS = {
     categoria: "UTILITY",
     cuerpo:
       "{{1}}, hoy es el último día para recibir tu paquete de Temu ({{2}}). " +
-      "Si no lo coordinamos hoy, será devuelto al courier. Elige tu horario:",
+      "Si no lo coordinamos hoy, será devuelto al courier. Respóndenos con la hora en que puedes recibirlo.",
     ejemplos: ["María", "guía CR2026-48213"],
-    botones: [BTN_MID, BTN_PM, { texto: "Paso a buscarlo", accion: ACCION_RETIRO }],
+    botones: [{ texto: "Paso a buscarlo", accion: ACCION_RETIRO }],
   },
   enCamino: {
     nombre: "repartidor_en_camino",
@@ -105,9 +110,9 @@ export function primerNombre(nombreCompleto: string): string {
   return nombreCompleto.trim().split(/\s+/)[0];
 }
 
-/** Valores de los huecos {{1}}, {{2}}… del aviso de llegada. */
-export function parametrosAvisoLlegada(nombreEtiqueta: string, guias: string[]): string[] {
-  return [primerNombre(nombreEtiqueta), textoGuias(guias), nombreEtiqueta.trim()];
+/** Valores de los huecos del aviso y del cambio de repartidor. */
+export function parametrosAvisoLlegada(nombreEtiqueta: string, guias: string[], telefonoRepartidor: string): string[] {
+  return [primerNombre(nombreEtiqueta), textoGuias(guias), telefonoRepartidor];
 }
 
 /** Las plantillas con botones rápidos devuelven el texto del botón; se traduce a una acción. */
@@ -131,28 +136,18 @@ export function accionDeBoton(textoBoton: string): string | null {
 
 // Textos libres (solo se pueden enviar dentro de la ventana de 24 h abierta por el cliente)
 export const TEXTOS = {
-  pedirFranja: "¿En qué horario te lo llevamos? Toca una opción:",
+  pedirFranja: "¿En qué horario te lo llevamos?",
   franjaPasada: "Ese horario ya pasó. Elige otro de los disponibles:",
   sinFranjas: "Hoy ya no quedan horarios de entrega. Mañana a primera hora te escribimos para coordinar. ¡Gracias!",
-  pedirUbicacion:
-    "Comparte la ubicación exacta donde estarás recibiendo el paquete 📍. " +
-    "Aunque ya tengamos tu dirección, a veces estás en otro lugar y así llegamos directo. " +
-    "Si la casa es difícil de encontrar, mándanos también una foto o video de la fachada 📸.",
   sinPaquetes: "No tengo paquetes tuyos pendientes por coordinar. Si crees que es un error, llama a la oficina.",
-  retiro: `Perfecto. Te esperamos en la oficina, abierta ${TEXTO_HORARIO_OFICINA}. Lleva tu cédula.`,
-  // Versión OpenWA: un solo mensaje con todo lo que necesita saber quien pasa por la oficina
-  retiroOpenWA:
+  // Un solo mensaje con todo lo que necesita saber quien pasa por la oficina
+  retiro:
     `Perfecto 👍 Te esperamos en la oficina: ${DIRECCION_OFICINA}, ${TEXTO_HORARIO_OFICINA}.\n📍 ${ENLACE_MAPA_OFICINA}\n` +
     "Para dejarlo listo, envíanos por aquí una foto de tu cédula (la de la persona a nombre de quien viene el paquete).",
-  otraPersona:
-    "Sin problema. Quien reciba el paquete debe llevar la cédula de la persona a nombre de quien viene " +
-    "(la física, o una foto de ella que tú le envíes). Sin esa cédula no podemos entregarlo.",
-  usarBotones:
-    "Para coordinar tu entrega usa los botones de los mensajes anteriores. " +
-    "Si necesitas hablar con una persona, llama a la oficina.",
+  usarBotones: "Para coordinar tu entrega respóndenos con tu ubicación y la hora en que puedes recibir.",
 } as const;
 
-/** Respuesta a "otra persona lo recibe" (OpenWA): una sola vez, y pide solo lo que todavía falta. */
+/** Respuesta a "otra persona lo recibe": una sola vez, y pide solo lo que todavía falta. */
 export function textoOtraPersona(faltaUbicacion: boolean, faltaHora: boolean): string {
   const base =
     "Sin problema 👍 Quien reciba debe tener la cédula de la persona a nombre de quien viene el paquete " +
@@ -169,7 +164,7 @@ export function textoAclararHora(horario: string): string {
 }
 
 /**
- * Único mensaje de cierre (versión OpenWA): se manda cuando ya tenemos hora y ubicación.
+ * Único mensaje de cierre: se manda cuando ya tenemos hora y ubicación.
  * Lleva el contacto del repartidor para que arreglen cualquier detalle directamente.
  */
 export function textoConfirmacionFinal(
@@ -183,11 +178,6 @@ export function textoConfirmacionFinal(
   const quien = `Tu repartidor asignado${repartidor?.telefono ? ` (${repartidor.telefono})` : ""} pasará`;
   const contacto = repartidor?.telefono ? " Cualquier cambio, escríbele directo." : "";
   return `Listo ✅ ${quien}${cuando}.\nTen a mano la cédula de ${nombreEtiqueta.trim()}.${contacto}`;
-}
-
-export function textoUbicacionRecibida(horario: string | null, nombreEtiqueta: string): string {
-  const cuando = horario ? ` en el horario de ${horario}` : "";
-  return `Ubicación recibida ✅ Tu repartidor asignado pasará${cuando}. Ten lista la cédula de ${nombreEtiqueta.trim()}.`;
 }
 
 /** "Unos 20 minutos", redondeado de 5 en 5 (nunca promete menos de 10). */
@@ -204,4 +194,11 @@ export function describirEspera(minutos: number): string {
 export function textoVoyEnCamino(_repartidor: string | null, minutos: number, nombreEtiqueta: string): string {
   // Nunca se nombra al repartidor (el parámetro se conserva por compatibilidad con quien llama).
   return `Tu repartidor asignado va en camino a tu casa 🛵 Llegará en ${describirEspera(minutos)}.\nTen a mano la cédula de ${nombreEtiqueta.trim()} y que alguien pueda recibir.`;
+}
+
+/** Cuando ya no hay nada que pedirle (o no se entiende): se le manda con su repartidor o a la oficina. */
+export function textoDerivar(telefonoRepartidor: string | null, telefonoOficina: string): string {
+  return telefonoRepartidor
+    ? `Este número solo envía avisos 🙏 Para cualquier pregunta o cambio, escríbele o llámale a tu repartidor al ${telefonoRepartidor}.`
+    : `Este número solo envía avisos 🙏 Para cualquier pregunta, llama a la oficina al ${telefonoOficina}.`;
 }

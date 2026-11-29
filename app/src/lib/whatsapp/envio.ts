@@ -1,10 +1,8 @@
-// Envío masivo de mensajes por la API de YCloud.
-// Usa el endpoint ASÍNCRONO (POST /v2/whatsapp/messages): acepta hasta 200 mensajes por segundo y
-// YCloud los entrega a Meta a ~60 por segundo, así que cientos de avisos salen en pocos segundos.
-// No usar a la vez el endpoint "sendDirectly" con el mismo número (lo desaconseja YCloud).
+// Envío de mensajes por la API oficial de Meta (WhatsApp Cloud API).
 
-const URL_MENSAJES = "https://api.ycloud.com/v2/whatsapp/messages";
-const CONCURRENCIA_POR_DEFECTO = 20;
+import { VERSION_GRAPH, type ConfigMeta } from "./proveedor";
+
+const CONCURRENCIA_POR_DEFECTO = 10;
 const INTENTOS_MAXIMOS = 4;
 const ESPERA_BASE_MS = 500;
 
@@ -19,17 +17,12 @@ export interface MensajeSaliente {
 
 export interface ResultadoEnvio {
   ok: boolean;
-  /** Id del mensaje en YCloud: sirve para cruzar los avisos de entregado/leído/fallido. */
+  /** Id del mensaje en Meta (wamid): sirve para cruzar los avisos de entregado/leído/fallido. */
   id?: string;
   error?: string;
-  /** Cuenta de WhatsApp (sesión de OpenWA) que mandó el mensaje. */
-  sesion?: string;
 }
 
-export interface ConfigEnvio {
-  apiKey: string;
-  /** Número del negocio en formato +18095550000. */
-  desde: string;
+export interface ConfigEnvio extends ConfigMeta {
   concurrencia?: number;
   fetchFn?: typeof fetch;
   esperar?: (ms: number) => Promise<void>;
@@ -37,44 +30,49 @@ export interface ConfigEnvio {
 
 const dormir = (ms: number) => new Promise<void>((resolver) => setTimeout(resolver, ms));
 
-function aE164(telefono: string): string {
-  return `+1${telefono}`;
+/** Meta pide el número con código de país y sin "+". */
+function aNumeroMeta(telefono: string): string {
+  return `1${telefono}`;
 }
 
 async function mensajeDeError(respuesta: Response): Promise<string> {
   try {
-    const json = (await respuesta.json()) as { error?: { message?: string }; message?: string };
-    return json.error?.message ?? json.message ?? `Error ${respuesta.status}`;
+    const json = (await respuesta.json()) as { error?: { message?: string; code?: number } };
+    const { message, code } = json.error ?? {};
+    if (message) return code ? `${message} (código ${code})` : message;
   } catch {
-    return `Error ${respuesta.status}`;
+    // respuesta sin JSON
   }
+  return `Error ${respuesta.status}`;
 }
 
 async function enviarUno(mensaje: MensajeSaliente, config: ConfigEnvio): Promise<ResultadoEnvio> {
   const hacerFetch = config.fetchFn ?? fetch;
   const esperar = config.esperar ?? dormir;
+  const url = `https://graph.facebook.com/${VERSION_GRAPH}/${config.phoneNumberId}/messages`;
   const cuerpo = JSON.stringify({
-    from: config.desde,
-    to: aE164(mensaje.telefono),
-    ...(mensaje.externalId ? { externalId: mensaje.externalId } : {}),
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to: aNumeroMeta(mensaje.telefono),
+    ...(mensaje.externalId ? { biz_opaque_callback_data: mensaje.externalId } : {}),
     ...mensaje.cuerpo,
   });
 
   let ultimoError = "No se pudo enviar el mensaje.";
   for (let intento = 0; intento < INTENTOS_MAXIMOS; intento += 1) {
     try {
-      const respuesta = await hacerFetch(URL_MENSAJES, {
+      const respuesta = await hacerFetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-API-Key": config.apiKey },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.token}` },
         body: cuerpo,
       });
 
       if (respuesta.ok) {
-        const datos = (await respuesta.json()) as { id?: string };
-        return { ok: true, id: datos.id };
+        const datos = (await respuesta.json()) as { messages?: { id?: string }[] };
+        return { ok: true, id: datos.messages?.[0]?.id };
       }
 
-      // Demasiadas peticiones: YCloud dice cuántos segundos esperar en Retry-After
+      // Demasiadas peticiones: se espera lo que diga Retry-After
       if (respuesta.status === 429) {
         const segundos = Number(respuesta.headers.get("retry-after"));
         ultimoError = "WhatsApp está recibiendo demasiados mensajes a la vez.";
@@ -83,10 +81,10 @@ async function enviarUno(mensaje: MensajeSaliente, config: ConfigEnvio): Promise
       }
 
       ultimoError = await mensajeDeError(respuesta);
-      // Los errores 4xx (número inválido, plantilla no aprobada…) no mejoran reintentando
+      // Los errores 4xx (número inválido, plantilla no aprobada, cuenta bloqueada…) no mejoran reintentando
       if (respuesta.status < 500) return { ok: false, error: ultimoError };
     } catch {
-      ultimoError = "No hubo conexión con YCloud.";
+      ultimoError = "No hubo conexión con WhatsApp.";
     }
     await esperar(ESPERA_BASE_MS * 2 ** intento);
   }
