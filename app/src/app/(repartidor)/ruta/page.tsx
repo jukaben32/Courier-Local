@@ -105,7 +105,7 @@ export default async function PaginaRuta() {
 
   // Cómo va el aviso de cada cliente que no ha confirmado, y qué escribió. Se leen en el servidor, y solo de
   // los teléfonos de SUS paquetes (el repartidor no tiene acceso directo a los mensajes).
-  const telefonosEsperando = [...new Set(esperando.map((p) => p.destinatarios?.telefono).filter((t): t is string => !!t))];
+  const telefonosEsperando = [...new Set(paradas.map((p) => p.destinatarios?.telefono).filter((t): t is string => !!t))];
   const mensajesContacto: MensajeContacto[] = [];
   if (telefonosEsperando.length > 0) {
     const desde = new Date(ahora.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString();
@@ -142,6 +142,9 @@ export default async function PaginaRuta() {
       contacto: p.destinatarios ? contactos.get(p.destinatarios.telefono) : undefined,
     }))
   );
+  // Sin aviso (pasó el límite de Meta, número malo...): los llama él desde temprano, por eso van aparte y abiertos
+  const sinAviso = sinRespuesta.filter((x) => !x.contacto?.aviso || x.contacto.aviso === "fallido");
+  const avisadosSinRespuesta = sinRespuesta.filter((x) => x.contacto?.aviso && x.contacto.aviso !== "fallido");
   // Se abre sola cuando le queda un tercio de la ruta o menos (o ninguna parada confirmada)
   const abrirSinRespuesta = debeAbrirSinRespuesta(confirmadas.length, entregadasHoy ?? 0);
 
@@ -176,6 +179,8 @@ export default async function PaginaRuta() {
       ubicacionAproximada: !propio && centro !== null,
       enlaceMapa: enlaceMapa(p),
       nuevo: esParadaNueva(p.hora_confirmacion, ahora),
+      // El pin de ubicación no dice nada nuevo: solo se muestra lo que escribió
+      nota: [p.destinatarios ? contactos.get(p.destinatarios.telefono)?.ultimoMensaje : null].find((m) => m && !m.startsWith("📍")) ?? null,
     };
   });
   const sinSubir = (sinSubirDb ?? []) as unknown as SinSubirDb[];
@@ -202,6 +207,49 @@ export default async function PaginaRuta() {
   const bloqueante = bloquearRuta() ? pruebaQueBloquea(pendientes, plazo) : null;
 
   const pantallasSinSenal = ["/ruta", ...paradas.map((p) => `/entrega/${p.id}`), ...sinSubir.map((e) => `/subir/${e.id}`)];
+
+  const filaContacto = ({ paquete: p, contacto }: (typeof sinRespuesta)[number]) => {
+              const tel = p.destinatarios?.telefono;
+              const aviso = contacto?.aviso ?? null;
+              return (
+                <li key={p.id} className="rounded-lg border border-linea bg-fondo/40 px-3 py-3">
+                  <p className="truncate font-medium">{p.nombre_etiqueta}</p>
+                  <p className="text-xs text-tinta-2">
+                    {p.sectores?.nombre ?? "Sin sector"}
+                    {p.direccion_entrega_texto ?? p.destinatarios?.direccion_texto ? ` · ${p.direccion_entrega_texto ?? p.destinatarios?.direccion_texto}` : ""}
+                  </p>
+                  <p className="mt-1 text-xs">
+                    <span className={aviso === "fallido" ? "font-semibold text-rojo" : "text-tinta-2"}>{TEXTO_AVISO[aviso ?? "ninguno"]}</span>
+                    {p.estado === "intento_fallido" && <span className="ml-2 font-semibold text-rojo">· intento fallido</span>}
+                    {contacto?.ultimoMensaje && <span className="ml-2 font-medium">· escribió: «{contacto.ultimoMensaje}»</span>}
+                  </p>
+                  {tel && <p className="text-xs tabular-nums text-tinta-2">{formatearTelefono(tel)}</p>}
+                  {ultimaLlamada.get(p.id) && (
+                    <p className="text-xs text-tinta-2">
+                      Última llamada: {TEXTO_RESULTADO_LLAMADA[ultimaLlamada.get(p.id)!.resultado as ResultadoLlamada] ?? ultimaLlamada.get(p.id)!.resultado}
+                      {" · "}
+                      {new Date(ultimaLlamada.get(p.id)!.creada_en).toLocaleTimeString("es-DO", { timeZone: "America/Santo_Domingo", hour: "numeric", minute: "2-digit", hour12: true })}
+                    </p>
+                  )}
+                  <div className="mt-2 grid grid-cols-3 gap-2 text-sm font-semibold">
+                    {tel ? (
+                      <>
+                        <a href={`tel:+1${tel}`} className="rounded-lg bg-tinta py-2.5 text-center text-white">Llamar</a>
+                        <a href={`https://wa.me/1${tel}`} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-verde py-2.5 text-center text-verde">WhatsApp</a>
+                      </>
+                    ) : (
+                      <span className="col-span-2 py-2.5 text-center text-xs text-tinta-2">Sin teléfono</span>
+                    )}
+                    {bloqueante ? (
+                      <span aria-disabled="true" className="rounded-lg border border-linea py-2.5 text-center opacity-40">Entregar</span>
+                    ) : (
+                      <Link href={`/entrega/${p.id}`} className="rounded-lg border border-linea py-2.5 text-center">Entregar</Link>
+                    )}
+                  </div>
+                  {tel && <RegistrarLlamada paqueteId={p.id} telefono={tel} />}
+                </li>
+              );
+  };
 
   return (
     <div className="space-y-6">
@@ -253,6 +301,16 @@ export default async function PaginaRuta() {
         </section>
       )}
 
+      {sinAviso.length > 0 && (
+        <section className="rounded-xl border-2 border-acento bg-acento/10 p-4">
+          <h2 className="text-lg font-semibold">Comunícate tú con estos ({sinAviso.length})</h2>
+          <p className="mb-3 text-sm text-tinta-2">
+            No recibieron el aviso por WhatsApp. Llámalos o escríbeles de pocos en pocos, para que no te bloqueen el número. Puedes entregarles desde aquí mismo.
+          </p>
+          <ul className="space-y-2">{sinAviso.map(filaContacto)}</ul>
+        </section>
+      )}
+
       <section>
         <h2 className="mb-3 text-lg font-semibold">Tu ruta de hoy</h2>
         <RutaOptimizada paradas={paradasRuta} bloqueada={bloqueante !== null} />
@@ -278,10 +336,10 @@ export default async function PaginaRuta() {
         </section>
       )}
 
-      {sinRespuesta.length > 0 && (
+      {avisadosSinRespuesta.length > 0 && (
         <details open={abrirSinRespuesta} className="rounded-xl border border-linea bg-tarjeta">
           <summary className="cursor-pointer px-4 py-3">
-            <span className="text-lg font-semibold">Sin respuesta ({sinRespuesta.length})</span>
+            <span className="text-lg font-semibold">Avisados sin respuesta ({avisadosSinRespuesta.length})</span>
             {abrirSinRespuesta && (
               <span className="mt-0.5 block text-sm font-medium text-acento-oscuro">
                 {confirmadas.length === 0 ? "No tienes paradas confirmadas: ponte con estos clientes." : "Te quedan pocas paradas: ponte con estos clientes."}
@@ -292,48 +350,7 @@ export default async function PaginaRuta() {
             Ya se les avisó por WhatsApp y aún no contestan. Llámalos o escríbeles tú. En cuanto confirmen su hora entran solos a tu ruta.
           </p>
           <ul className="space-y-2 px-3 pb-3">
-            {sinRespuesta.map(({ paquete: p, contacto }) => {
-              const tel = p.destinatarios?.telefono;
-              const aviso = contacto?.aviso ?? null;
-              return (
-                <li key={p.id} className="rounded-lg border border-linea bg-fondo/40 px-3 py-3">
-                  <p className="truncate font-medium">{p.nombre_etiqueta}</p>
-                  <p className="text-xs text-tinta-2">
-                    {p.sectores?.nombre ?? "Sin sector"}
-                    {p.direccion_entrega_texto ?? p.destinatarios?.direccion_texto ? ` · ${p.direccion_entrega_texto ?? p.destinatarios?.direccion_texto}` : ""}
-                  </p>
-                  <p className="mt-1 text-xs">
-                    <span className={aviso === "fallido" ? "font-semibold text-rojo" : "text-tinta-2"}>{TEXTO_AVISO[aviso ?? "ninguno"]}</span>
-                    {p.estado === "intento_fallido" && <span className="ml-2 font-semibold text-rojo">· intento fallido</span>}
-                    {contacto?.ultimoMensaje && <span className="ml-2 font-medium">· escribió: «{contacto.ultimoMensaje}»</span>}
-                  </p>
-                  {tel && <p className="text-xs tabular-nums text-tinta-2">{formatearTelefono(tel)}</p>}
-                  {ultimaLlamada.get(p.id) && (
-                    <p className="text-xs text-tinta-2">
-                      Última llamada: {TEXTO_RESULTADO_LLAMADA[ultimaLlamada.get(p.id)!.resultado as ResultadoLlamada] ?? ultimaLlamada.get(p.id)!.resultado}
-                      {" · "}
-                      {new Date(ultimaLlamada.get(p.id)!.creada_en).toLocaleTimeString("es-DO", { timeZone: "America/Santo_Domingo", hour: "numeric", minute: "2-digit", hour12: true })}
-                    </p>
-                  )}
-                  <div className="mt-2 grid grid-cols-3 gap-2 text-sm font-semibold">
-                    {tel ? (
-                      <>
-                        <a href={`tel:+1${tel}`} className="rounded-lg bg-tinta py-2.5 text-center text-white">Llamar</a>
-                        <a href={`https://wa.me/1${tel}`} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-verde py-2.5 text-center text-verde">WhatsApp</a>
-                      </>
-                    ) : (
-                      <span className="col-span-2 py-2.5 text-center text-xs text-tinta-2">Sin teléfono</span>
-                    )}
-                    {bloqueante ? (
-                      <span aria-disabled="true" className="rounded-lg border border-linea py-2.5 text-center opacity-40">Entregar</span>
-                    ) : (
-                      <Link href={`/entrega/${p.id}`} className="rounded-lg border border-linea py-2.5 text-center">Entregar</Link>
-                    )}
-                  </div>
-                  {tel && <RegistrarLlamada paqueteId={p.id} telefono={tel} />}
-                </li>
-              );
-            })}
+            {avisadosSinRespuesta.map(filaContacto)}
           </ul>
         </details>
       )}

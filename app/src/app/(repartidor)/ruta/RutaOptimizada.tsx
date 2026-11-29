@@ -21,6 +21,8 @@ export interface ParadaRuta {
   enlaceMapa: string;
   /** El cliente confirmó hace poco: acaba de entrar a la ruta. */
   nuevo: boolean;
+  /** Lo último que escribió el cliente (indicaciones, cambios…). */
+  nota?: string | null;
 }
 
 const REVISAR_POSICION_CADA_MS = 60_000;
@@ -146,6 +148,7 @@ export function RutaOptimizada({ paradas, bloqueada = false }: { paradas: Parada
           {parada.ubicacionAproximada && !siguiente.aproximada ? " · ubicación aproximada (centro del sector)" : ""}
           {!siguiente.aproximada && llegada(siguiente.acumuladoMin) ? ` · llegas ≈ ${llegada(siguiente.acumuladoMin)}` : ""}
         </p>
+        {parada.nota && <p className="mt-2 rounded-lg bg-white/10 px-3 py-2 text-sm">Escribió: «{parada.nota}»</p>}
         <div className="mt-3 grid grid-cols-2 gap-2 text-sm font-semibold">
           <a href={parada.enlaceMapa} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-white/30 py-3 text-center">
             Ir
@@ -194,6 +197,7 @@ export function RutaOptimizada({ paradas, bloqueada = false }: { paradas: Parada
                     {p.etiquetaFranja} · {p.sector ?? "Sin sector"}
                     {o.aproximada ? " · sin ubicación" : llegada(o.acumuladoMin) ? ` · ≈ ${llegada(o.acumuladoMin)}` : ""}
                   </span>
+                  {p.nota && <span className="block truncate text-xs font-medium">Escribió: «{p.nota}»</span>}
                 </span>
                 <BotonVoy id={p.id} minutos={minutosHastaLlegar(o.acumuladoMin)} bloqueada={bloqueada} />
                 {bloqueada ? (

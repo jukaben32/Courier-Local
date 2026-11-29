@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { leerEstadoEnvio } from "@/lib/estadoEnvioDatos";
+import { textoWhatsAppRepartidor } from "@/lib/listaRepartidor";
+import { cargarListasRepartidores } from "@/lib/listaRepartidorDatos";
+import { normalizarTelefonoRD } from "@/lib/telefono";
 import { agruparReparto, type PaqueteReparto, type RepartidorReparto } from "@/lib/repartoDelDia";
 import { createClient } from "@/lib/supabase/server";
 import { telefonoParaCliente } from "@/lib/whatsapp/avisos";
@@ -52,6 +55,12 @@ export default async function PaginaReparto() {
   }));
   const grupos = agruparReparto(paquetes, repartidores);
   const opciones = repartidores.map((r) => ({ id: r.id, nombre: r.nombre }));
+  const listas = await cargarListasRepartidores(supabase, grupos.flatMap((g) => (g.repartidor ? [g.repartidor.id] : [])));
+  // Enlace para mandarle su lista por WhatsApp desde la oficina (un solo mensaje a una persona del equipo)
+  const enlaceWhatsApp = (r: RepartidorReparto) => {
+    const numero = r.telefono ? normalizarTelefonoRD(r.telefono) : null;
+    return numero ? `https://wa.me/1${numero}?text=${encodeURIComponent(textoWhatsAppRepartidor(r.nombre, listas.get(r.id) ?? []))}` : null;
+  };
 
   const sinRepartidor = grupos.find((g) => !g.repartidor);
   const sinTelefono = grupos.filter((g) => g.repartidor && g.porAvisar > 0 && !telefonoParaCliente(g.repartidor.telefono));
@@ -115,9 +124,21 @@ export default async function PaginaReparto() {
                 </span>
               </summary>
               <div className="space-y-4 border-t border-linea p-4">
-                {g.repartidor && ids.length > 1 && (
-                  <div className="max-w-xs">
-                    <MoverA ids={ids} actual={g.repartidor.id} repartidores={opciones} texto={`Pasar todos los de ${titulo} a…`} grande />
+                {g.repartidor && (
+                  <div className="flex flex-wrap items-start gap-3">
+                    <a href={`/api/exportar/repartidor?id=${g.repartidor.id}`} className="rounded-lg border border-tinta px-4 py-2 text-sm font-semibold">
+                      ⬇ Descargar lista
+                    </a>
+                    {enlaceWhatsApp(g.repartidor) && (
+                      <a href={enlaceWhatsApp(g.repartidor)!} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-verde px-4 py-2 text-sm font-semibold text-verde">
+                        Enviarle su lista por WhatsApp
+                      </a>
+                    )}
+                    {ids.length > 1 && (
+                      <div className="w-64">
+                        <MoverA ids={ids} actual={g.repartidor.id} repartidores={opciones} texto={`Pasar todos los de ${titulo} a…`} grande />
+                      </div>
+                    )}
                   </div>
                 )}
                 {g.sectores.map((s) => (
