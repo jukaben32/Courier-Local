@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { enlaceRutaGoogleMaps } from "@/lib/enlaceRuta";
 import { CONFIG_RUTA, ordenarRuta, type Punto } from "@/lib/ruta";
+import { MapaRuta } from "./MapaRuta";
 
 export interface ParadaRuta {
   id: string;
@@ -97,6 +98,15 @@ export function RutaOptimizada({ paradas, bloqueada = false }: { paradas: Parada
     [paradas, origen]
   );
   const porId = useMemo(() => new Map(paradas.map((p) => [p.id, p])), [paradas]);
+  // El mapa usa el mismo orden y número que la lista de abajo
+  const paradasMapa = useMemo(
+    () =>
+      orden.flatMap((o, i) => {
+        const p = porId.get(o.id);
+        return p ? [{ numero: i + 1, nombre: p.nombre, etiquetaFranja: p.etiquetaFranja, lat: p.lat, lng: p.lng, ubicacionAproximada: p.ubicacionAproximada }] : [];
+      }),
+    [orden, porId]
+  );
 
   if (orden.length === 0) {
     return (
@@ -150,6 +160,8 @@ export function RutaOptimizada({ paradas, bloqueada = false }: { paradas: Parada
           <BotonVoy id={parada.id} minutos={minutosHastaLlegar(siguiente.acumuladoMin)} bloqueada={bloqueada} grande />
         </div>
       </div>
+
+      <MapaRuta paradas={paradasMapa} origen={origen} />
 
       {rutaCompleta && rutaCompleta.cantidad > 1 && (
         <a
