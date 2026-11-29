@@ -30,8 +30,9 @@ export const PLANTILLAS = {
     categoria: "UTILITY",
     cuerpo:
       "Hola {{1}}, tu paquete de Temu ({{2}}) ya llegó a San Pedro de Macorís y lo tiene tu repartidor de Silpopack, " +
-      "teléfono {{3}}. Para llevártelo, respóndenos con tu ubicación 📍 (o tu dirección exacta) y la hora en que puedes " +
-      "recibirlo, por ejemplo: entre 2 y 4. Cualquier pregunta, escríbele o llámale a tu repartidor.",
+      "teléfono {{3}}.\n\nPara llevártelo, respóndenos con tu ubicación 📍 (o tu dirección exacta) y la hora en que puedes " +
+      "recibirlo, por ejemplo:\n• de 12 a 2\n• de 2 a 4\n• de 4 a 6\nSi te conviene otra hora, escríbela.\n\n" +
+      "Cualquier pregunta, escríbele o llámale a tu repartidor.",
     ejemplos: ["María", "guía CR2026-48213", "809-555-0101"],
     botones: [],
   },
@@ -52,7 +53,7 @@ export const PLANTILLAS = {
     categoria: "UTILITY",
     cuerpo:
       "Hola {{1}}, todavía tienes un paquete de Temu esperando ({{2}}). " +
-      "Respóndenos con tu ubicación y la hora en que puedes recibirlo, por ejemplo: entre 2 y 4.",
+      "Respóndenos con tu ubicación y la hora en que puedes recibirlo, por ejemplo: de 12 a 2, de 2 a 4 o de 4 a 6.",
     ejemplos: ["María", "guía CR2026-48213"],
     botones: [{ texto: "Paso a buscarlo", accion: ACCION_RETIRO }],
   },
