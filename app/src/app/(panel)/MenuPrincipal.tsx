@@ -53,13 +53,13 @@ export function MenuPrincipal({ simulado, esDueno, excepcionesPendientes }: { si
   const grupos = [...GRUPOS, ...(esDueno ? [GRUPO_DUENO] : []), ...(simulado ? [GRUPO_SIMULADOR] : [])];
 
   return (
-    <nav aria-label="Principal" className="deslizable flex items-center gap-1">
+    <nav aria-label="Principal" className="deslizable flex items-center gap-1 md:flex-wrap md:gap-2">
       {grupos.map((grupo, i) => (
         <div
           key={grupo.titulo ?? "inicio"}
           role="group"
           aria-label={grupo.titulo}
-          className={`flex shrink-0 items-center gap-1 ${i > 0 ? "ml-2 border-l border-white/15 pl-3" : ""}`}
+          className={`flex shrink-0 items-center gap-1 md:ml-0 md:rounded-lg md:border-l-0 md:bg-white/5 md:p-1 ${grupo.titulo ? "md:pl-3" : ""} ${i > 0 ? "ml-2 border-l border-white/15 pl-3" : ""}`}
         >
           {grupo.titulo && <span className="select-none text-[10px] font-semibold uppercase tracking-widest text-white/45">{grupo.titulo}</span>}
           {grupo.enlaces.map((enlace) => {

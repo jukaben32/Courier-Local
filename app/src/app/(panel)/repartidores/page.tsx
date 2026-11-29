@@ -6,6 +6,7 @@ import { obtenerUsuarioActual } from "@/lib/sesion";
 import { createClient } from "@/lib/supabase/server";
 import { Dato } from "../resumen/Tarjetas";
 import { TarjetaRepartidor, type FilaBono, type ParametrosBono } from "@/components/TarjetaRepartidor";
+import { AgregarRepartidor } from "./AgregarRepartidor";
 import { EquilibrioReparto } from "./EquilibrioReparto";
 import { PanelCobertura, type CoberturaVigente } from "./PanelCobertura";
 import { TelefonosRepartidores } from "./TelefonosRepartidores";
@@ -137,6 +138,8 @@ export default async function PaginaRepartidores() {
           Cuánto entregó y cuánto ganó cada uno, al día de hoy. Se cobra el 10 y el 25: el corte es el 9 y el 24.
         </p>
       </div>
+
+      <AgregarRepartidor esDueno={usuario?.rol === "dueno"} />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Dato
