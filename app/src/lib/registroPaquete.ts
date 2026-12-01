@@ -21,6 +21,8 @@ export interface DatosPaquete {
   /** Solo los que vienen de un listado importado. */
   importacionId?: string;
   datosListado?: Record<string, string>;
+  /** Repartidor ya decidido (el que puso Silpopack o el que eligió la oficina): no se reparte por sector. */
+  repartidorId?: string;
 }
 
 /** Lo que hace falta para repartir: se carga una vez y sirve para uno o cientos de paquetes. */
@@ -110,7 +112,7 @@ export async function guardarPaquete(
   }
 
   // Asignación automática: dueño del sector (o el de menos carga si es rotativo)
-  const repartidorId = elegirRepartidor({
+  const repartidorId = datos.repartidorId ?? elegirRepartidor({
     voluminoso: datos.voluminoso,
     administradorId: contexto.administradorId,
     duenosDelSector: datos.sectorId ? contexto.duenosPorSector.get(datos.sectorId) ?? [] : [],

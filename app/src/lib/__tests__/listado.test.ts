@@ -7,6 +7,15 @@ const TITULOS = ["", "CÓDIGO", "SERVICIO", "CLIENTE", "PESO", "TELÉFONO", "DIR
 const fila = (...celdas: string[]) => ["", ...celdas];
 
 describe("extraerEnvios", () => {
+  it("lee el repartidor que puso Silpopack (vacío si todavía no lo asignaron)", () => {
+    const { envios } = extraerEnvios([
+      ["CÓDIGO", "CLIENTE", "TELÉFONO", "REPARTIDOR ACTUAL"],
+      ["SP1", "Ana Pérez", "8295550123", "JOEL P1"],
+      ["SP2", "Luis Mota", "8295550124", "-"],
+    ]);
+    expect(envios.map((e) => e.repartidorListado)).toEqual(["JOEL P1", ""]);
+  });
+
   it("toma los datos por el título de la columna y guarda la fila completa", () => {
     const { envios, error } = extraerEnvios([
       ["Listado de envíos en la oficina"],
@@ -25,6 +34,7 @@ describe("extraerEnvios", () => {
         cedula: "",
         sectorListado: "BUENOS AIRES",
         contenido: "TEMU · 2.06 kg",
+        repartidorListado: "",
         original: {
           CÓDIGO: "SP100989865T",
           SERVICIO: "TEMU",

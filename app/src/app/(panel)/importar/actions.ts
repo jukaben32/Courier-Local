@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { adivinarRepartidor, normalizarAlias } from "@/lib/aliasListado";
+import { guardarAlias, leerAlias } from "@/lib/aliasListadoDatos";
 import { leerPrimeraHoja } from "@/lib/excel";
 import { diaDeRD } from "@/lib/periodoPago";
 import { buscarSector, extraerEnvios, type EnvioListado } from "@/lib/listado";
@@ -24,6 +26,8 @@ export interface FilaRevisada {
   /** Sector de Courier Local que se reconoció ("" si no se reconoció). */
   sectorId: string;
   contenido: string;
+  /** Repartidor que puso Silpopack ("" si todavía no lo asignaron). */
+  repartidorListado: string;
   /** Si tiene motivo, la fila no se puede importar. */
   motivo: string | null;
   /** Ya estaba registrada (el listado de la oficina es acumulado): no es un error, solo se omite. */
@@ -40,9 +44,20 @@ export interface AsignacionPrevia {
   administradorId: string | null;
 }
 
+/** Cada nombre de repartidor que trae el listado de Silpopack, cuántos paquetes tiene y a quién parece ser. */
+export interface NombreListado {
+  nombre: string;
+  cantidad: number;
+  sugerido: string | null;
+}
+
 export interface EstadoRevision {
   filas?: FilaRevisada[];
   asignacion?: AsignacionPrevia;
+  /** Vacío si el listado no trae repartidores (todavía no los asignaron en Silpopack). */
+  nombresListado?: NombreListado[];
+  /** Repartidores activos, para elegir. */
+  repartidores?: { id: string; nombre: string }[];
   error?: string;
 }
 
@@ -52,6 +67,10 @@ export interface EstadoImportacion {
   yaRegistradas?: number;
   sinRepartidor?: number;
   omitidas?: { fila: number; guia: string; motivo: string }[];
+  /** Paquetes que ya estaban (importados temprano) y ahora recibieron su repartidor. */
+  actualizadas?: number;
+  /** Ya avisados con otro repartidor: no se cambian solos (el cliente tiene otro número). */
+  avisadosConOtro?: { guia: string; nombre: string; repartidor: string }[];
   error?: string;
 }
 
@@ -160,7 +179,11 @@ export async function revisarListado(_anterior: EstadoRevision, formData: FormDa
   const [sectores, motivos] = await Promise.all([cargarSectores(supabase), motivosDeRechazo(supabase, leido.envios)]);
 
   const contexto = await cargarContextoAsignacion(supabase, sectores.map((x) => x.id));
-  const { data: repartidoresBD } = await supabase.from("repartidores").select("id, nombre");
+  const [{ data: repartidoresBD }, alias] = await Promise.all([supabase.from("repartidores").select("id, nombre, activo"), leerAlias()]);
+  const activos = ((repartidoresBD ?? []) as { id: string; nombre: string; activo: boolean }[]).filter((r) => r.activo);
+
+  const conteo = new Map<string, number>();
+  for (const e of leido.envios) if (e.repartidorListado) conteo.set(e.repartidorListado, (conteo.get(e.repartidorListado) ?? 0) + 1);
 
   return {
     asignacion: {
@@ -169,6 +192,10 @@ export async function revisarListado(_anterior: EstadoRevision, formData: FormDa
       carga: contexto.cargaActual,
       administradorId: contexto.administradorId,
     },
+    nombresListado: [...conteo]
+      .map(([nombre, cantidad]) => ({ nombre, cantidad, sugerido: adivinarRepartidor(nombre, activos, alias) }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre)),
+    repartidores: activos.map((r) => ({ id: r.id, nombre: r.nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre)),
     filas: leido.envios.map((e) => ({
       fila: e.fila,
       guia: e.guia,
@@ -179,6 +206,7 @@ export async function revisarListado(_anterior: EstadoRevision, formData: FormDa
       sectorListado: e.sectorListado,
       sectorId: buscarSector(e.sectorListado, sectores) ?? "",
       contenido: e.contenido,
+      repartidorListado: e.repartidorListado,
       motivo: motivos.get(`${e.fila}`) ?? null,
       repetida: motivos.get(`${e.fila}`) === MOTIVO_REPETIDA,
     })),
@@ -190,6 +218,15 @@ const Ajustes = z.record(
   z.string(),
   z.object({ incluir: z.boolean(), sectorId: z.union([z.uuid(), z.literal("")]), voluminoso: z.boolean() })
 );
+
+// Quién lleva los paquetes: el mismo repartidor para todo el archivo, o el que puso Silpopack en cada fila
+const Reparto = z.object({
+  todos: z.union([z.uuid(), z.literal("")]).default(""),
+  usarListado: z.boolean().default(false),
+  mapa: z.record(z.string(), z.union([z.uuid(), z.literal("")])).default({}),
+});
+
+const ESTADOS_ACTUALIZABLES = ["recibido", "notificado", "confirmado"];
 
 /**
  * Paso 2: importar. Se vuelve a leer el mismo archivo aquí en el servidor (no se confía en los
@@ -209,9 +246,27 @@ export async function importarListado(formData: FormData): Promise<EstadoImporta
     return { error: "Los ajustes de la vista previa no son válidos. Vuelve a revisar el listado." };
   }
 
+  let reparto: z.infer<typeof Reparto>;
+  try {
+    reparto = Reparto.parse(JSON.parse(String(formData.get("reparto") ?? "{}")));
+  } catch {
+    return { error: "La elección de repartidores no es válida. Vuelve a revisar el listado." };
+  }
+
   const supabase = await createClient();
-  const [sectores, motivos] = await Promise.all([cargarSectores(supabase), motivosDeRechazo(supabase, leido.envios)]);
+  const [sectores, motivos, { data: repartidoresActivos }] = await Promise.all([
+    cargarSectores(supabase),
+    motivosDeRechazo(supabase, leido.envios),
+    supabase.from("repartidores").select("id, nombre").eq("activo", true),
+  ]);
   const sectoresValidos = new Set(sectores.map((s) => s.id));
+  const nombreRepartidor = new Map(((repartidoresActivos ?? []) as { id: string; nombre: string }[]).map((r) => [r.id, r.nombre]));
+  const valido = (id: string | undefined) => (id && nombreRepartidor.has(id) ? id : undefined);
+  const mapa = new Map(Object.entries(reparto.mapa).map(([nombre, id]) => [normalizarAlias(nombre), id]));
+  /** El repartidor ya decidido para esta fila, o undefined para repartir por sector. */
+  const decidido = (e: EnvioListado) =>
+    valido(reparto.todos) ?? (reparto.usarListado && e.repartidorListado ? valido(mapa.get(normalizarAlias(e.repartidorListado))) : undefined);
+  const repetidasConRepartidor = new Map<string, string>();
 
   const { data: importacion, error: errorImportacion } = await supabase
     .from("importaciones")
@@ -253,6 +308,8 @@ export async function importarListado(formData: FormData): Promise<EstadoImporta
     };
     const motivo = motivos.get(`${envio.fila}`);
     if (motivo === MOTIVO_REPETIDA) {
+      const id = decidido(envio);
+      if (id) repetidasConRepartidor.set(envio.guia, id);
       yaRegistradas++;
       registrar("repetida", null, null);
       continue;
@@ -279,6 +336,7 @@ export async function importarListado(formData: FormData): Promise<EstadoImporta
         voluminoso: ajuste?.voluminoso ?? false,
         importacionId: importacion.id,
         datosListado: envio.original,
+        repartidorId: decidido(envio),
       },
       contexto
     );
@@ -298,7 +356,36 @@ export async function importarListado(formData: FormData): Promise<EstadoImporta
 
   await guardarHistorial(supabase, importacion.id, leido.archivo, historial);
 
+  // Los que se importaron temprano (sin repartidor de Silpopack) reciben ahora el suyo.
+  // A quien ya se le avisó con otro número no se le cambia solo: se avisa a la oficina.
+  let actualizadas = 0;
+  const avisadosConOtro: NonNullable<EstadoImportacion["avisadosConOtro"]> = [];
+  const guias = [...repetidasConRepartidor.keys()];
+  for (let i = 0; i < guias.length; i += POR_LOTE) {
+    const { data } = await supabase
+      .from("paquetes")
+      .select("id, numero_guia, nombre_etiqueta, estado, repartidor_asignado_id")
+      .in("numero_guia", guias.slice(i, i + POR_LOTE))
+      .in("estado", ESTADOS_ACTUALIZABLES);
+    const porRepartidor = new Map<string, string[]>();
+    for (const p of (data ?? []) as { id: string; numero_guia: string; nombre_etiqueta: string; estado: string; repartidor_asignado_id: string | null }[]) {
+      const nuevo = repetidasConRepartidor.get(p.numero_guia)!;
+      if (p.repartidor_asignado_id === nuevo) continue;
+      if (p.estado === "recibido") porRepartidor.set(nuevo, [...(porRepartidor.get(nuevo) ?? []), p.id]);
+      else avisadosConOtro.push({ guia: p.numero_guia, nombre: p.nombre_etiqueta, repartidor: nombreRepartidor.get(nuevo) ?? "" });
+    }
+    for (const [repartidorId, ids] of porRepartidor) {
+      const { error } = await supabase.from("paquetes").update({ repartidor_asignado_id: repartidorId }).in("id", ids).eq("estado", "recibido");
+      if (!error) actualizadas += ids.length;
+    }
+  }
+
+  if (reparto.usarListado) {
+    await guardarAlias(Object.fromEntries(Object.entries(reparto.mapa).filter(([, id]) => valido(id))));
+  }
+
   revalidatePath("/paquetes");
   revalidatePath("/importar");
-  return { importadas, sinRepartidor, yaRegistradas, omitidas };
+  revalidatePath("/reparto");
+  return { importadas, sinRepartidor, yaRegistradas, omitidas, actualizadas, avisadosConOtro };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { enviarAvisosReparto, moverPaquetes, type EstadoReparto } from "./actions";
 
 export interface OpcionRepartidor {
@@ -53,18 +53,59 @@ export function MoverA({
   );
 }
 
-/** El botón grande que manda los avisos de todos los que están listos. */
-export function BotonEnviarAvisos({ listos, bloqueo }: { listos: number; bloqueo: string | null }) {
-  const [estado, enviar, pendiente] = useActionState<EstadoReparto>(enviarAvisosReparto, {});
+/**
+ * Botón que manda los avisos: primero pregunta, porque son mensajes reales que no se pueden deshacer.
+ * Con repartidor, solo los de él; sin repartidor, los de todos.
+ */
+export function BotonEnviarAvisos({
+  listos,
+  bloqueo,
+  repartidorId,
+  nombre,
+}: {
+  listos: number;
+  bloqueo: string | null;
+  repartidorId?: string;
+  nombre?: string;
+}) {
+  const [estado, enviar, pendiente] = useActionState<EstadoReparto, FormData>(enviarAvisosReparto, {});
+  const [preguntando, setPreguntando] = useState(false);
+  const de = nombre ? ` de ${nombre.split(" ")[0]}` : "";
+  const grande = !repartidorId;
+  const clase = grande ? "rounded-xl px-6 py-4 text-lg font-bold" : "rounded-lg px-4 py-2 text-sm font-semibold";
+
   return (
-    <form action={enviar} className="space-y-2">
-      <button
-        disabled={pendiente || listos === 0 || bloqueo !== null}
-        className="w-full rounded-xl bg-acento px-6 py-4 text-lg font-bold text-[#1a0900] disabled:opacity-50 sm:w-auto"
-      >
-        {pendiente ? "Enviando…" : `Enviar avisos (${listos})`}
-      </button>
-      {bloqueo && <p className="text-sm font-medium text-[#8a6200]">{bloqueo}</p>}
+    <form
+      action={(datos) => {
+        setPreguntando(false);
+        enviar(datos);
+      }}
+      className="space-y-2"
+    >
+      {repartidorId && <input type="hidden" name="repartidorId" value={repartidorId} />}
+      {preguntando ? (
+        <div role="alertdialog" aria-label="Confirmar envío" className="space-y-2 rounded-xl border-2 border-acento bg-acento/10 p-3">
+          <p className="font-semibold">
+            Se enviarán {listos} {listos === 1 ? "mensaje real" : "mensajes reales"} de WhatsApp a los clientes{de}. No se puede deshacer. ¿Enviar?
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button className="rounded-lg bg-acento px-5 py-2.5 font-bold text-[#1a0900]">Sí, enviar</button>
+            <button type="button" onClick={() => setPreguntando(false)} className="rounded-lg border border-linea bg-tarjeta px-5 py-2.5 font-semibold">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setPreguntando(true)}
+          disabled={pendiente || listos === 0 || bloqueo !== null}
+          className={`${clase} bg-acento text-[#1a0900] disabled:opacity-50 ${grande ? "w-full sm:w-auto" : ""}`}
+        >
+          {pendiente ? "Enviando…" : grande ? `Enviar avisos a todos (${listos})` : `Enviar avisos${de} (${listos})`}
+        </button>
+      )}
+      {grande && bloqueo && <p className="text-sm font-medium text-[#8a6200]">{bloqueo}</p>}
       {estado.error && <p role="alert" className="text-sm font-medium text-rojo">{estado.error}</p>}
       {estado.mensaje && <p role="status" className="text-sm font-medium text-verde">{estado.mensaje}</p>}
     </form>

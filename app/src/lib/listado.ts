@@ -16,6 +16,8 @@ export interface EnvioListado {
   /** El sector tal como viene en el listado ("COLINA I", "AZUL"...). */
   sectorListado: string;
   contenido: string;
+  /** Repartidor que puso Silpopack ("JOEL P1"); "" si todavía no lo asignaron. */
+  repartidorListado: string;
   /** La fila completa: { "CÓDIGO": "...", "MANIFIESTO": "...", ... }. Se guarda tal cual. */
   original: Record<string, string>;
 }
@@ -36,6 +38,7 @@ const COLUMNAS = {
   ciudad: ["CIUDAD", "MUNICIPIO"],
   servicio: ["SERVICIO", "TIENDA"],
   peso: ["PESO"],
+  repartidor: ["REPARTIDOR ACTUAL", "REPARTIDOR"],
 } as const;
 
 const OBLIGATORIAS = ["guia", "nombre", "telefono"] as const;
@@ -98,6 +101,7 @@ export function extraerEnvios(filas: string[][]): ResultadoListado {
       cedula: validarCedulaRD(valor("cedula")) ?? "",
       sectorListado: valor("sector") || ciudadComoSector,
       contenido: [valor("servicio"), peso && `${peso} kg`].filter(Boolean).join(" · "),
+      repartidorListado: valor("repartidor"),
       original,
     });
   });

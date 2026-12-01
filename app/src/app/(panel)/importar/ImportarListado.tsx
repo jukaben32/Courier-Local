@@ -24,12 +24,19 @@ export function ImportarListado({ sectores }: { sectores: SectorOpcion[] }) {
   const [ajustes, setAjustes] = useState<Record<string, Ajuste>>({});
   const [resultado, setResultado] = useState<EstadoImportacion | null>(null);
   const [importando, iniciar] = useTransition();
+  // Quién lleva los paquetes: como los asignó Silpopack (si el listado lo trae), por sector, o uno para todo el archivo
+  const [usarListado, setUsarListado] = useState(true);
+  const [mapa, setMapa] = useState<Record<string, string>>({});
+  const [todos, setTodos] = useState("");
 
   // Cada revisión nueva arranca con lo que se reconoció solo
   const [ultimaRevision, setUltimaRevision] = useState(revision);
   if (revision !== ultimaRevision) {
     setUltimaRevision(revision);
     setAjustes(ajustesIniciales((revision.filas ?? []).filter((f) => !f.repetida)));
+    setMapa(Object.fromEntries((revision.nombresListado ?? []).map((n) => [n.nombre, n.sugerido ?? ""])));
+    setUsarListado((revision.nombresListado ?? []).length > 0);
+    setTodos("");
     setResultado(null);
   }
 
@@ -42,6 +49,12 @@ export function ImportarListado({ sectores }: { sectores: SectorOpcion[] }) {
   const aImportar = filas.filter((f) => f.motivo === null && ajustes[`${f.fila}`]?.incluir);
   const sinSector = aImportar.filter((f) => !ajustes[`${f.fila}`]?.sectorId).length;
   const conError = filas.filter((f) => f.motivo !== null).length;
+  const nombresListado = revision.nombresListado ?? [];
+  const hayListado = nombresListado.length > 0;
+  /** El repartidor ya decidido para la fila (Silpopack o "todos"); null = se reparte por sector. */
+  const decidido = (f: FilaRevisada): string | null => todos || (hayListado && usarListado && f.repartidorListado ? mapa[f.repartidorListado] || null : null);
+  const repetidasConRepartidor = repetidas.filter((f) => decidido(f) !== null).length;
+  const sinElegir = hayListado && usarListado && !todos ? nombresListado.filter((n) => !mapa[n.nombre]) : [];
 
   // El mismo reparto que hará el servidor al importar (en el orden del listado), para verlo antes
   const reparto = (() => {
@@ -57,7 +70,7 @@ export function ImportarListado({ sectores }: { sectores: SectorOpcion[] }) {
       const ajuste = ajustes[`${f.fila}`];
       const sector = ajuste.sectorId;
       const duenos = sector ? (asignacion.duenos[sector] ?? []) : [];
-      const id = elegirRepartidor({
+      const id = decidido(f) ?? elegirRepartidor({
         voluminoso: ajuste.voluminoso,
         administradorId: asignacion.administradorId,
         duenosDelSector: duenos,
@@ -69,7 +82,7 @@ export function ImportarListado({ sectores }: { sectores: SectorOpcion[] }) {
         conteo.set(id, (conteo.get(id) ?? 0) + 1);
       } else {
         sinRuta++;
-        if (sector && !ajuste.voluminoso) sectoresSinRuta.add(sectores.find((s) => s.id === sector)?.nombre ?? sector);
+        if (sector && !ajuste.voluminoso && !decidido(f)) sectoresSinRuta.add(sectores.find((s) => s.id === sector)?.nombre ?? sector);
       }
     }
     const resumen = [...conteo].map(([id, cantidad]) => ({ nombre: asignacion.nombres[id] ?? "—", cantidad })).sort((a, b) => b.cantidad - a.cantidad);
@@ -81,6 +94,7 @@ export function ImportarListado({ sectores }: { sectores: SectorOpcion[] }) {
     const datos = new FormData();
     datos.set("archivo", archivo);
     datos.set("ajustes", JSON.stringify(ajustes));
+    datos.set("reparto", JSON.stringify({ todos, usarListado: hayListado && usarListado, mapa }));
     iniciar(async () => setResultado(await importarListado(datos)));
   }
 
@@ -90,7 +104,25 @@ export function ImportarListado({ sectores }: { sectores: SectorOpcion[] }) {
     return (
       <div className="space-y-4 rounded-xl border border-linea bg-tarjeta p-5">
         <p className="text-xl font-semibold text-verde">{resultado.importadas} paquetes importados</p>
-        {!!resultado.yaRegistradas && <p className="text-sm text-tinta-2">{resultado.yaRegistradas} ya estaban registrados y se dejaron como estaban.</p>}
+        {!!resultado.actualizadas && (
+          <p className="text-sm font-medium text-verde">{resultado.actualizadas} que ya estaban registrados recibieron su repartidor.</p>
+        )}
+        {!!resultado.yaRegistradas && <p className="text-sm text-tinta-2">{resultado.yaRegistradas} ya estaban registrados.</p>}
+        {!!resultado.avisadosConOtro?.length && (
+          <div className="rounded-lg border border-ambar/50 bg-ambar/10 p-3 text-sm text-[#8a6200]">
+            <p className="font-medium">
+              {resultado.avisadosConOtro.length} ya tenían aviso con otro repartidor y no se cambiaron solos. Si de verdad cambian, pásalos en
+              Revisar y avisar (el cliente recibe el número nuevo):
+            </p>
+            <ul className="mt-1 space-y-0.5">
+              {resultado.avisadosConOtro.map((a) => (
+                <li key={a.guia}>
+                  <span className="font-mono text-xs">{a.guia}</span> · {a.nombre} → {a.repartidor}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {!!resultado.sinRepartidor && (
           <p className="text-sm text-rojo">{resultado.sinRepartidor} quedaron sin repartidor (sin sector o sector sin ruta): asígnalos en Revisar y avisar.</p>
         )}
@@ -153,12 +185,88 @@ export function ImportarListado({ sectores }: { sectores: SectorOpcion[] }) {
             <button
               type="button"
               onClick={confirmar}
-              disabled={importando || aImportar.length === 0 || !archivo}
+              disabled={importando || (aImportar.length === 0 && repetidasConRepartidor === 0) || !archivo}
               className="rounded-lg bg-acento px-4 py-2.5 font-semibold text-[#1a0900] hover:bg-acento/90 disabled:opacity-50"
             >
-              {importando ? "Importando…" : `Importar ${aImportar.length} paquetes`}
+              {importando
+                ? "Importando…"
+                : aImportar.length > 0
+                  ? `Importar ${aImportar.length} paquetes`
+                  : `Poner repartidor a ${repetidasConRepartidor} paquetes`}
             </button>
           </div>
+
+          <section className="space-y-3 rounded-xl border border-linea bg-tarjeta p-4" aria-label="Quién lleva los paquetes">
+            <h2 className="text-lg font-semibold">¿Quién lleva estos paquetes?</h2>
+            {hayListado ? (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  aria-pressed={usarListado}
+                  onClick={() => setUsarListado(true)}
+                  className={`rounded-lg px-4 py-2 text-sm font-semibold ${usarListado ? "bg-tinta text-white" : "border border-linea"}`}
+                >
+                  Como los asignó Silpopack
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={!usarListado}
+                  onClick={() => setUsarListado(false)}
+                  className={`rounded-lg px-4 py-2 text-sm font-semibold ${!usarListado ? "bg-tinta text-white" : "border border-linea"}`}
+                >
+                  Por sectores
+                </button>
+              </div>
+            ) : (
+              <p className="text-sm text-tinta-2">
+                Este listado todavía no trae el repartidor de Silpopack: se reparte por sectores. Cuando ya los hayan asignado allá, descárgalo otra vez e impórtalo: cada paquete tomará su repartidor.
+              </p>
+            )}
+
+            {hayListado && usarListado && !todos && (
+              <div className="space-y-2">
+                <p className="text-sm text-tinta-2">Confirma una vez a quién corresponde cada nombre de Silpopack. La próxima vez se recuerda solo.</p>
+                <ul className="divide-y divide-linea rounded-lg border border-linea">
+                  {nombresListado.map((n) => (
+                    <li key={n.nombre} className="grid items-center gap-2 px-3 py-2 sm:grid-cols-[1fr_16rem]">
+                      <span>
+                        <span className="font-medium">{n.nombre}</span> <span className="text-sm text-tinta-2">({n.cantidad} paquetes)</span>
+                      </span>
+                      <select
+                        aria-label={`Repartidor para ${n.nombre}`}
+                        value={mapa[n.nombre] ?? ""}
+                        onChange={(e) => setMapa((m) => ({ ...m, [n.nombre]: e.target.value }))}
+                        className={`rounded-lg border bg-tarjeta px-2 py-2 text-sm ${mapa[n.nombre] ? "border-linea" : "border-rojo/60"}`}
+                      >
+                        <option value="">— Por sector —</option>
+                        {(revision.repartidores ?? []).map((r) => (
+                          <option key={r.id} value={r.id}>{r.nombre}</option>
+                        ))}
+                      </select>
+                    </li>
+                  ))}
+                </ul>
+                {sinElegir.length > 0 && (
+                  <p className="text-sm text-rojo">Sin elegir: {sinElegir.map((n) => n.nombre).join(", ")}. Esos paquetes se repartirán por sector.</p>
+                )}
+              </div>
+            )}
+
+            <label className="block max-w-md text-sm font-medium">
+              O todo este archivo es de un solo repartidor:
+              <select value={todos} onChange={(e) => setTodos(e.target.value)} className="mt-1 w-full rounded-lg border border-linea bg-tarjeta px-2 py-2 text-sm">
+                <option value="">— No, cada uno el suyo —</option>
+                {(revision.repartidores ?? []).map((r) => (
+                  <option key={r.id} value={r.id}>{r.nombre}</option>
+                ))}
+              </select>
+            </label>
+            {repetidasConRepartidor > 0 && (
+              <p className="text-sm font-medium text-verde">
+                {repetidasConRepartidor} paquetes que ya estaban registrados recibirán su repartidor (los ya avisados no se cambian solos).
+              </p>
+            )}
+          </section>
 
           {aImportar.length > 0 && (
             <section className="space-y-2 rounded-xl border border-linea bg-tarjeta p-4" aria-label="Reparto previsto">
@@ -275,7 +383,7 @@ export function ImportarListado({ sectores }: { sectores: SectorOpcion[] }) {
           {repetidas.length > 0 && (
             <details className="rounded-xl border border-linea bg-tarjeta px-4 py-3 text-sm">
               <summary className="cursor-pointer font-medium text-tinta-2">
-                {repetidas.length} ya registrados: se omiten (el listado de la oficina es acumulado)
+                {repetidas.length} ya registrados (el listado de la oficina es acumulado)
               </summary>
               <ul className="mt-2 space-y-1 text-xs text-tinta-2">
                 {repetidas.map((f) => (

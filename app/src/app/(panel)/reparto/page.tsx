@@ -126,6 +126,9 @@ export default async function PaginaReparto() {
               <div className="space-y-4 border-t border-linea p-4">
                 {g.repartidor && (
                   <div className="flex flex-wrap items-start gap-3">
+                    {tel && g.porAvisar > 0 && (
+                      <BotonEnviarAvisos listos={g.porAvisar} bloqueo={bloqueo} repartidorId={g.repartidor.id} nombre={g.repartidor.nombre} />
+                    )}
                     <a href={`/api/exportar/repartidor?id=${g.repartidor.id}`} className="rounded-lg border border-tinta px-4 py-2 text-sm font-semibold">
                       ⬇ Descargar lista
                     </a>

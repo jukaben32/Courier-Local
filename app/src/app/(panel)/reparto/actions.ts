@@ -52,12 +52,14 @@ export async function moverPaquetes(_previo: EstadoReparto, formData: FormData):
   return { mensaje: `${cambian.length} ${cambian.length === 1 ? "paquete pasó" : "paquetes pasaron"} a ${repartidor.nombre}.${detalle}` };
 }
 
-/** Envía el aviso a todos los clientes por avisar que ya tienen repartidor con teléfono. */
-export async function enviarAvisosReparto(): Promise<EstadoReparto> {
+/** Envía el aviso a los clientes por avisar que ya tienen repartidor con teléfono (de todos, o de uno solo). */
+export async function enviarAvisosReparto(_previo: EstadoReparto, formData: FormData): Promise<EstadoReparto> {
   const usuario = await obtenerUsuarioActual();
   if (!usuario || !esOficina(usuario)) return { error: "No tienes permiso para enviar avisos." };
 
-  const r = await enviarPendientes();
+  const repartidorId = String(formData.get("repartidorId") ?? "");
+  if (repartidorId && !z.string().uuid().safeParse(repartidorId).success) return { error: "Repartidor no válido." };
+  const r = await enviarPendientes(new Date(), repartidorId ? [repartidorId] : undefined);
   refrescar();
   if (r.enviados === 0) return { error: r.motivo ?? "No se envió ningún aviso." };
   const base = `Se avisó a ${r.enviados} ${r.enviados === 1 ? "persona" : "personas"}.`;
