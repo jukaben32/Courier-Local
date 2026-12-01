@@ -30,6 +30,6 @@ export async function agregarRepartidor(_previo: EstadoAgregar, formData: FormDa
   if (error) return { error: "No se pudo agregar. Intenta de nuevo." };
 
   revalidatePath("/repartidores");
-  revalidatePath("/escanear");
+  revalidatePath("/reparto");
   return { mensaje: `${nombre} agregado con el teléfono ${formatearTelefono(telefono)}.` };
 }

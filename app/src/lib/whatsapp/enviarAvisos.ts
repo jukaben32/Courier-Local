@@ -85,14 +85,6 @@ async function enviar(admin: Admin, paquetes: PaqueteNuevo[], plantilla: string,
   return { enviados, fallidos: resultados.length - enviados, motivo: fallo ?? motivo };
 }
 
-/** Aviso de un paquete (o aviso de cambio de repartidor). */
-export async function avisarPaquete(paqueteId: string, cambio: boolean, ahora: Date = new Date()): Promise<ResultadoAvisos> {
-  const admin = createAdminClient();
-  const { data } = await admin.from("paquetes").select(CAMPOS).eq("id", paqueteId);
-  const plantilla = cambio ? PLANTILLAS.cambioRepartidor.nombre : PLANTILLAS.avisoLlegada.nombre;
-  return enviar(admin, (data ?? []) as unknown as PaqueteNuevo[], plantilla, ahora);
-}
-
 /**
  * Avisa a todos los clientes con paquetes "recibido" que ya tienen repartidor (lo asignó el listado
  * por sector o la oficina). Si se pasan repartidores, solo los de ellos.

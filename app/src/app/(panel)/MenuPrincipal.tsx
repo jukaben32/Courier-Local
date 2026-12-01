@@ -16,7 +16,7 @@ interface Grupo {
 
 // Agrupado por lo que se hace en el día: preparar, repartir, entregar y administrar.
 // La entrada de paquetes es Importar listado; el reparto se revisa y se avisa en "Revisar y avisar".
-// El escáner (/escanear) sigue disponible pero fuera del menú: la oficina ya escanea en Silpopack.
+// No hay escáner: la oficina ya escanea en Silpopack.
 const GRUPOS: Grupo[] = [
   { enlaces: [{ href: "/", texto: "Resumen" }] },
   {
