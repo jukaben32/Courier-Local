@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pareceDireccion, traeHoraExplicita } from "../whatsapp/direccion";
+import { pareceDireccion, traeHoraExplicita, esAcuse } from "../whatsapp/direccion";
 
 describe("pareceDireccion", () => {
   it.each([
@@ -23,5 +23,14 @@ describe("pareceDireccion", () => {
   it("detecta si además trae una hora", () => {
     expect(traeHoraExplicita("Calle Duarte 12, de 2 a 4 pm")).toBe(true);
     expect(traeHoraExplicita("Calle Duarte #12 frente al colmado")).toBe(false);
+  });
+});
+
+describe("esAcuse", () => {
+  it("reconoce acuses de recibo", () => {
+    for (const t of ["ok", "Gracias", "muchas gracias!", "Perfecto", "dale", "👍", "ok gracias", "Dios le bendiga"]) expect(esAcuse(t)).toBe(true);
+  });
+  it("no confunde con horas, direcciones o preguntas", () => {
+    for (const t of ["Calle 20", "2 a 4", "hola", "a qué hora llega", "no estoy en casa", "gracias pero no estaré", "12 a 2"]) expect(esAcuse(t)).toBe(false);
   });
 });

@@ -11,6 +11,15 @@ export function pareceDireccion(texto: string): boolean {
   return t.split(/\s+/).filter(Boolean).length >= 4 && PISTAS.test(t);
 }
 
+const ACUSES =
+  /^(?:(?:muchas |mil |muy )?gracias|ok(?:ay|i)?|vale|listo|dale|perfecto|bien|bueno|entendido|de acuerdo|esta bien|excelente|genial|gracias a ti|dios (?:le )?bendiga|bendiciones|igual|si|sí|👍|🙏|😊|✅)(?:\s+(?:gracias|ok|listo|perfecto|dale|vale))?$/;
+
+/** "ok", "gracias", "perfecto"…: un acuse de recibo, que no necesita respuesta. */
+export function esAcuse(texto: string): boolean {
+  const t = normalizar(texto).replace(/[!.,¡]+/g, "").trim();
+  return t.length > 0 && ACUSES.test(t);
+}
+
 /** ¿El texto, además de la dirección, trae una hora explícita? Entonces también se interpreta como hora. */
 export function traeHoraExplicita(texto: string): boolean {
   return HORA.test(normalizar(texto));

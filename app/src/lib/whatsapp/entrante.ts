@@ -4,7 +4,7 @@ import { TELEFONO_OFICINA } from "@/lib/oficina";
 import { formatearTelefono, normalizarTelefonoRD } from "@/lib/telefono";
 import { enviarPorWhatsApp } from "./cliente";
 import { ESTADOS_CON_RUTA, paquetesDelCliente, procesarEntrante, responder } from "./conversacion";
-import { pareceDireccion, traeHoraExplicita } from "./direccion";
+import { esAcuse, pareceDireccion, traeHoraExplicita } from "./direccion";
 import { cuerpoTexto } from "./envio";
 import { etiquetaRango } from "./horas";
 import { responderConIA } from "./ia-respaldo";
@@ -82,10 +82,18 @@ export async function procesarEvento(admin: Admin, evento: EventoMeta): Promise<
 
   if (abiertos.length === 0 || coordinado) {
     await anotarSinRespuesta(admin, telefono, texto);
-    return derivar(admin, telefono);
+    // "ok" y "gracias" no necesitan respuesta
+    return esAcuse(texto) ? undefined : derivar(admin, telefono);
   }
 
   if (!interpretacion) {
+    if (esAcuse(texto)) return anotarSinRespuesta(admin, telefono, texto);
+    // Ya dio su hora y solo falta dónde: lo que escribe (aunque sea corto, "Calle 20") es su dirección
+    const faltaUbicacion = abiertos.some((p) => p.estado === "confirmado" && p.ubicacion_entrega_lat === null && !p.direccion_entrega_texto);
+    if (faltaUbicacion && texto.trim().length >= 4) {
+      await procesarEntrante({ telefono, tipo: "direccion", texto }, { soloLoEntendido: true, textoOriginal: texto });
+      return;
+    }
     // No se entiende: primero Claude intenta responder (solo con IA_RESPALDO_ACTIVA=true)
     if (await responderConIA(admin, telefono, texto)) return;
     // Si aún falta su hora, se le aclara UNA sola vez; después se le manda con su repartidor

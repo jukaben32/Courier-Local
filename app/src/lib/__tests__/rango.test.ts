@@ -68,6 +68,13 @@ describe("interpretarRango", () => {
     expect(rango("por la tarde", NOCHE)).toEqual({ desde: 12, hasta: 18, dia: "manana" });
   });
 
+  it("no adelanta el inicio de lo que pidió si todavía no pasó ('12 a 2' a las 11:49 sigue siendo 12 a 2)", () => {
+    const casi = new Date("2026-12-02T15:49:00Z"); // 11:49 am en RD
+    expect(rango("12 a2", casi)).toEqual({ desde: 12, hasta: 14, dia: "hoy" });
+    expect(rango("de 12 a 2", casi)).toEqual({ desde: 12, hasta: 14, dia: "hoy" });
+    expect(rango("2 a 4", casi)).toEqual({ desde: 14, hasta: 16, dia: "hoy" });
+  });
+
   it("recorta al horario de entrega y rechaza lo que queda fuera", () => {
     expect(rango("entre 5 y 9 pm")).toEqual({ desde: 17, hasta: 19, dia: "hoy" });
     expect(rango("entre 8 y 11 pm")).toBeNull();

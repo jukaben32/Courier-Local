@@ -109,7 +109,8 @@ export function interpretarRango(texto: string, ahora: Date, config: ConfigHoras
     const [h, m] = horaLocalRD(ahora).split(":").map(Number);
     const primera = Math.ceil((h * 60 + m + config.margenMinutos) / 60);
     if (hasta <= primera) dia = "manana";
-    else desde = Math.max(desde, primera);
+    // El inicio solo se mueve si ya pasó: "12 a 2" a las 11:49 sigue siendo de 12 a 2 (no de 1 a 2)
+    else desde = Math.max(desde, Math.ceil((h * 60 + m) / 60));
   }
   return { desde, hasta, dia };
 }
