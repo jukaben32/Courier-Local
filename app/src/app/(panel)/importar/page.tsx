@@ -1,8 +1,10 @@
 import { leerEstadoEnvio } from "@/lib/estadoEnvioDatos";
+import { obtenerUsuarioActual } from "@/lib/sesion";
 import { createClient } from "@/lib/supabase/server";
 import type { SectorOpcion } from "../recibir/FormularioRecibir";
 import { EstadoEnvio } from "./EstadoEnvio";
 import { ImportarListado } from "./ImportarListado";
+import { LimpiarDia } from "./LimpiarDia";
 
 interface Importacion {
   id: string;
@@ -18,7 +20,9 @@ export const maxDuration = 120;
 
 export default async function PaginaImportar() {
   const supabase = await createClient();
-  const [{ data: sectoresBD }, { data: historial, error: errorHistorial }, estadoEnvio] = await Promise.all([
+  const usuario = await obtenerUsuarioActual();
+  const [{ count: totalPaquetes }, { data: sectoresBD }, { data: historial, error: errorHistorial }, estadoEnvio] = await Promise.all([
+    supabase.from("paquetes").select("id", { count: "exact", head: true }),
     supabase.from("sectores").select("id, nombre, zonas(nombre)").order("nombre"),
     supabase.from("importaciones").select("id, archivo, total_filas, importadas, omitidas, created_at").order("created_at", { ascending: false }).limit(10),
     leerEstadoEnvio(supabase),
@@ -48,6 +52,8 @@ export default async function PaginaImportar() {
       {estadoEnvio && <EstadoEnvio datos={estadoEnvio} />}
 
       <ImportarListado sectores={sectores} />
+
+      {usuario?.rol === "dueno" && <LimpiarDia paquetes={totalPaquetes ?? 0} />}
 
       {importaciones.length > 0 && (
         <section className="space-y-2">
