@@ -5,7 +5,7 @@ import { enviarPorWhatsApp } from "./cliente";
 import { horaLocalRD } from "./mensajes";
 import { telefonosQueDijeronNo } from "./optout";
 import { PLANTILLAS } from "./plantillas";
-import { estadosPlantillas, motivoNoAprobada } from "./plantillasMeta";
+import { estadosPlantillas, motivoNoAprobada, plantillaDeAviso } from "./plantillasMeta";
 import { ritmoDesdeEntorno } from "./proveedor";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -102,7 +102,7 @@ export async function enviarPendientes(ahora: Date = new Date(), repartidorIds?:
   const { data } = await consulta;
   const paquetes = (data ?? []) as unknown as PaqueteNuevo[];
   if (paquetes.length === 0) return { enviados: 0, fallidos: 0, motivo: "No hay avisos pendientes." };
-  return enviar(admin, paquetes, PLANTILLAS.avisoLlegada.nombre, ahora);
+  return enviar(admin, paquetes, plantillaDeAviso(await estadosPlantillas()), ahora);
 }
 
 /** Paquetes ya avisados que pasaron a otro repartidor: el cliente recibe el número nuevo (uno por persona). */

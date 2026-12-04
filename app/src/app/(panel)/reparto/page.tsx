@@ -7,8 +7,7 @@ import { agruparReparto, type PaqueteReparto, type RepartidorReparto } from "@/l
 import { createClient } from "@/lib/supabase/server";
 import { telefonoParaCliente } from "@/lib/whatsapp/avisos";
 import { horaLocalRD } from "@/lib/whatsapp/mensajes";
-import { PLANTILLAS } from "@/lib/whatsapp/plantillas";
-import { estadosPlantillas, motivoNoAprobada } from "@/lib/whatsapp/plantillasMeta";
+import { estadosPlantillas, motivoNoAprobada, plantillaDeAviso } from "@/lib/whatsapp/plantillasMeta";
 import { ritmoDesdeEntorno } from "@/lib/whatsapp/proveedor";
 import { BotonEnviarAvisos, MoverA } from "./Controles";
 
@@ -69,7 +68,7 @@ export default async function PaginaReparto() {
   const ritmo = ritmoDesdeEntorno();
   const hora = Number(horaLocalRD().split(":")[0]);
   const bloqueo =
-    motivoNoAprobada(plantillas, PLANTILLAS.avisoLlegada.nombre) ??
+    motivoNoAprobada(plantillas, plantillaDeAviso(plantillas)) ??
     (hora < ritmo.horaDesde || hora >= ritmo.horaHasta ? `Fuera del horario de envío (de ${ritmo.horaDesde}:00 a ${ritmo.horaHasta}:00).` : null);
 
   return (

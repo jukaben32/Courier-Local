@@ -3,14 +3,13 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { TELEFONO_OFICINA } from "@/lib/oficina";
 import { formatearTelefono, normalizarTelefonoRD } from "@/lib/telefono";
 import { enviarPorWhatsApp } from "./cliente";
-import { ESTADOS_CON_RUTA, paquetesDelCliente, procesarEntrante, responder } from "./conversacion";
+import { ESTADOS_CON_RUTA, paquetesDelCliente, procesarEntrante, responder, telefonoDelRepartidor } from "./conversacion";
 import { esAcuse, pareceDireccion, traeHoraExplicita } from "./direccion";
 import { cuerpoTexto } from "./envio";
-import { etiquetaRango } from "./horas";
 import { responderConIA } from "./ia-respaldo";
 import { interpretarRespuestaTexto, type OpcionMenu } from "./menu";
 import type { EventoMeta } from "./mensajes";
-import { textoAclararHora, textoDerivar } from "./plantillas";
+import { textoDerivar, textoPedirUbicacion } from "./plantillas";
 import { configHorasDesdeEntorno } from "./proveedor";
 
 // Qué se hace con cada cosa que llega de WhatsApp: estados de los mensajes y respuestas de clientes.
@@ -44,7 +43,10 @@ export async function procesarEvento(admin: Admin, evento: EventoMeta): Promise<
   const { telefono } = evento;
   const abiertos = await paquetesDelCliente(admin, telefono, ESTADOS_CON_RUTA);
   // Con hora y ubicación ya no hay nada que pedirle: cualquier cambio lo arregla con su repartidor
-  const coordinado = abiertos.some((p) => p.estado === "confirmado" && (p.ubicacion_entrega_lat !== null || !!p.direccion_entrega_texto));
+  const conUbicacion = (p: (typeof abiertos)[number]) => p.ubicacion_entrega_lat !== null || !!p.direccion_entrega_texto;
+  // Coordinado = ya dio su ubicación; si aún no dijo hora, la hora que escriba se guarda igual
+  const coordinado = abiertos.some((p) => p.estado === "confirmado" && conUbicacion(p) && (p.hora_preferida || p.ventana_horaria));
+  const soloUbicacion = abiertos.some((p) => p.estado === "confirmado" && conUbicacion(p) && !p.hora_preferida && !p.ventana_horaria);
 
   if (evento.boton) {
     await procesarEntrante(evento.boton, { soloLoEntendido: true });
@@ -80,7 +82,7 @@ export async function procesarEvento(admin: Admin, evento: EventoMeta): Promise<
     return;
   }
 
-  if (abiertos.length === 0 || coordinado) {
+  if (abiertos.length === 0 || coordinado || (soloUbicacion && interpretacion?.tipo !== "entrante")) {
     await anotarSinRespuesta(admin, telefono, texto);
     // "ok" y "gracias" no necesitan respuesta
     return esAcuse(texto) ? undefined : derivar(admin, telefono);
@@ -168,17 +170,18 @@ async function recibirFoto(admin: Admin, telefono: string, adjunto: string, arch
 
 const ACLARACION = "No te entendí";
 
-/** Si la persona aún no dio su hora y nunca se le aclaró, se le explica cómo escribirla (máximo una vez). */
+/** Si la persona aún no mandó su ubicación y nunca se le aclaró, se le pide (máximo una vez). */
 async function aclararHora(admin: Admin, telefono: string, texto: string): Promise<boolean> {
   await anotarSinRespuesta(admin, telefono, texto);
 
   const { data: personas } = await admin.from("destinatarios").select("id").eq("telefono", telefono);
-  const { count: sinHora } = await admin
+  const { data: sinUbicacion } = await admin
     .from("paquetes")
-    .select("id", { count: "exact", head: true })
+    .select("id")
     .in("destinatario_id", (personas ?? []).map((p) => p.id))
-    .in("estado", ["recibido", "notificado"]);
-  if (!sinHora) return false;
+    .in("estado", ["recibido", "notificado"])
+    .limit(1);
+  if (!sinUbicacion?.length) return false;
 
   const { count: yaAclarado } = await admin
     .from("mensajes_whatsapp")
@@ -188,8 +191,7 @@ async function aclararHora(admin: Admin, telefono: string, texto: string): Promi
     .like("contenido", `${ACLARACION}%`);
   if (yaAclarado) return false;
 
-  const config = configHorasDesdeEntorno(process.env);
-  const aclaracion = textoAclararHora(etiquetaRango(config.desde, config.hasta));
+  const aclaracion = textoPedirUbicacion(await telefonoDelRepartidor(admin, sinUbicacion[0].id));
   const [envio] = await enviarPorWhatsApp([{ telefono, cuerpo: cuerpoTexto(aclaracion) }]);
   await admin.from("mensajes_whatsapp").insert({
     paquete_id: null,

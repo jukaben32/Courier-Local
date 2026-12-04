@@ -1,4 +1,5 @@
 import "server-only";
+import { PLANTILLAS } from "./plantillas";
 import { configMeta, VERSION_GRAPH } from "./proveedor";
 
 /** Estado de cada plantilla en Meta ("APPROVED", "PENDING", "REJECTED"…). */
@@ -41,4 +42,9 @@ export function motivoNoAprobada(estados: EstadosPlantillas | null, nombre: stri
   return estado
     ? `Meta todavía no aprueba el mensaje "${nombre}" (${TEXTO_ESTADO[estado] ?? estado.toLowerCase()}). No se envió nada.`
     : `El mensaje "${nombre}" no está creado en Meta. No se envió nada.`;
+}
+
+/** El aviso que toca mandar: el nuevo ("llama a tu repartidor") en cuanto Meta lo aprueba; mientras tanto, el de antes. */
+export function plantillaDeAviso(estados: EstadosPlantillas | null): string {
+  return estados?.get(PLANTILLAS.avisoLlamar.nombre) === "APPROVED" ? PLANTILLAS.avisoLlamar.nombre : PLANTILLAS.avisoLlegada.nombre;
 }
