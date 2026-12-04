@@ -6,7 +6,7 @@ import {
   type CandidatoRecordatorio,
 } from "@/lib/recordatorios";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { enviarPorWhatsApp } from "./cliente";
+import { enviarPorWhatsApp, whatsappSimulado } from "./cliente";
 import { telefonosQueDijeronNo } from "./optout";
 import { cuerpoPlantilla, type MensajeSaliente } from "./envio";
 import { PLANTILLAS, primerNombre, textoGuias } from "./plantillas";
@@ -40,7 +40,13 @@ export interface ResumenRecordatorios {
  * "notificado": si el cliente respondió, o el repartidor lo confirmó por llamada, el paquete ya
  * no está en ese estado y no se le escribe.
  */
+/** Los recordatorios automáticos están APAGADOS: solo se activan con RECORDATORIOS_ACTIVOS=true (o en el modo de prueba). */
+export function recordatoriosActivos(env: Record<string, string | undefined> = process.env): boolean {
+  return env.RECORDATORIOS_ACTIVOS === "true" || whatsappSimulado();
+}
+
 export async function enviarRecordatorios(ahora: Date = new Date()): Promise<ResumenRecordatorios> {
+  if (!recordatoriosActivos()) return { esperando: 0, enviados: 0, fallidos: 0 };
   const admin = createAdminClient();
   const config = configDesdeEntorno(process.env);
 
