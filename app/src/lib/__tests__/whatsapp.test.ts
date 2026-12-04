@@ -8,7 +8,7 @@ import {
   tituloFranja,
   type Franja,
 } from "../whatsapp/mensajes";
-import { PLANTILLAS, accionDeBoton, parametrosAvisoLlegada, textoGuias, textoPedirUbicacion, textoUbicacionRecibida } from "../whatsapp/plantillas";
+import { PLANTILLAS, accionDeBoton, parametrosAvisoLlegada, textoGuias } from "../whatsapp/plantillas";
 import { createHmac } from "node:crypto";
 
 const FRANJAS: Franja[] = [
@@ -178,22 +178,5 @@ describe("enviarMensajes (envío masivo)", () => {
   it("limita los botones a 3", () => {
     expect(() => cuerpoBotones("x", [])).toThrow();
     expect(() => cuerpoBotones("x", Array.from({ length: 4 }, (_, i) => ({ id: `${i}`, titulo: "a" })))).toThrow();
-  });
-});
-
-describe("aviso nuevo: llamar al repartidor", () => {
-  it("la plantilla no pide hora, da el teléfono del repartidor y pide la ubicación", () => {
-    const p = PLANTILLAS.avisoLlamar;
-    expect(p.cuerpo).toContain("{{3}} para coordinar la entrega hoy, antes de las 7:00 p. m.");
-    expect(p.cuerpo).toContain("ubicación");
-    expect(p.cuerpo).not.toMatch(/de 12 a 2|entre 2 y 4/);
-    expect(p.cuerpo.startsWith("{{")).toBe(false);
-    expect(p.cuerpo.endsWith("}}")).toBe(false);
-  });
-
-  it("las respuestas del bot mandan a acordar la hora con el repartidor", () => {
-    expect(textoUbicacionRecibida("809-555-0101")).toContain("al 809-555-0101 para acordar la hora");
-    expect(textoUbicacionRecibida(null)).toContain("Tu repartidor te contactará");
-    expect(textoPedirUbicacion("809-555-0101")).toMatch(/^No te entendí/);
   });
 });

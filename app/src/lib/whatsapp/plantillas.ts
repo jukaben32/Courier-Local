@@ -36,20 +36,6 @@ export const PLANTILLAS = {
     ejemplos: ["María", "guía CR2026-48213", "809-555-0101"],
     botones: [],
   },
-  // Primer mensaje (versión nueva): el cliente coordina la hora con su repartidor y solo nos manda su ubicación.
-  // Mientras Meta no la apruebe se sigue usando avisoLlegada.
-  avisoLlamar: {
-    nombre: "aviso_llamar_repartidor",
-    idioma: "es",
-    categoria: "UTILITY",
-    cuerpo:
-      "Hola {{1}}, tu paquete de Temu ({{2}}) ya llegó a San Pedro de Macorís y lo tiene tu repartidor de Silpopack.\n\n" +
-      "📞 Llámalo o escríbele al {{3}} para coordinar la entrega hoy, antes de las 7:00 p. m.\n\n" +
-      "📍 Además, respóndenos por aquí con tu ubicación (o tu dirección exacta) para que tu repartidor llegue directo.\n\n" +
-      "Ten a mano la cédula de la persona a cuyo nombre viene el paquete.",
-    ejemplos: ["María", "guía CR2026-48213", "809-555-0101"],
-    botones: [],
-  },
   // El paquete ya avisado pasó a otro repartidor
   cambioRepartidor: {
     nombre: "cambio_repartidor",
@@ -216,17 +202,4 @@ export function textoDerivar(telefonoRepartidor: string | null, telefonoOficina:
   return telefonoRepartidor
     ? `Este número solo envía avisos 🙏 Para cualquier pregunta o cambio, escríbele o llámale a tu repartidor al ${telefonoRepartidor}.`
     : `Este número solo envía avisos 🙏 Para cualquier pregunta, llama a la oficina al ${telefonoOficina}.`;
-}
-
-/** Respuesta cuando el cliente manda su ubicación y todavía no acordó hora: la hora la arregla con su repartidor. */
-export function textoUbicacionRecibida(telefonoRepartidor: string | null): string {
-  return telefonoRepartidor
-    ? `Ubicación recibida ✅ Recuerda llamar o escribir a tu repartidor al ${telefonoRepartidor} para acordar la hora, hoy antes de las 7:00 p. m.`
-    : "Ubicación recibida ✅ Tu repartidor te contactará para acordar la hora, hoy antes de las 7:00 p. m.";
-}
-
-/** Cuando no se entiende lo que escribió y aún falta su ubicación (una sola vez). */
-export function textoPedirUbicacion(telefonoRepartidor: string | null): string {
-  const hora = telefonoRepartidor ? ` Para acordar la hora, llama o escribe a tu repartidor al ${telefonoRepartidor}.` : "";
-  return `No te entendí 🙏 Mándanos tu ubicación 📍 (o tu dirección exacta con una referencia).${hora}`;
 }

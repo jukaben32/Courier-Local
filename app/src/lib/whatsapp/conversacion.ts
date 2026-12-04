@@ -8,7 +8,7 @@ import { bloquesDisponibles, columnaDeHora, etiquetaRango, franjaDeHora, horaDeC
 import { menuSoloHoras } from "./menuHoras";
 import { configHorasDesdeEntorno } from "./proveedor";
 import { franjasDisponibles, horaLocalRD, tituloFranja, type Entrante, type Franja } from "./mensajes";
-import { ACCION_COORDINAR, ACCION_OTRA_PERSONA, ACCION_RETIRO, TEXTOS, textoConfirmacionFinal, textoOtraPersona, textoUbicacionRecibida } from "./plantillas";
+import { ACCION_COORDINAR, ACCION_OTRA_PERSONA, ACCION_RETIRO, TEXTOS, textoConfirmacionFinal, textoOtraPersona } from "./plantillas";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -124,32 +124,6 @@ async function confirmarCoordinacion(admin: Admin, telefono: string, paqueteIds:
   });
 }
 
-/** Teléfono del repartidor del primer paquete, ya con formato para el cliente; null si no tiene. */
-export async function telefonoDelRepartidor(admin: Admin, paqueteId: string): Promise<string | null> {
-  const { data } = await admin.from("paquetes").select("repartidores!paquetes_repartidor_asignado_id_fkey(telefono)").eq("id", paqueteId).maybeSingle();
-  const crudo = (data as unknown as { repartidores: { telefono: string | null } | null } | null)?.repartidores?.telefono;
-  const normalizado = crudo ? normalizarTelefonoRD(crudo) : null;
-  return normalizado ? formatearTelefono(normalizado) : null;
-}
-
-/**
- * Dio su ubicación y no ha dicho hora: queda confirmado "sin horario" (entra a la ruta del repartidor) y se le
- * recuerda que la hora la acuerda con su repartidor.
- */
-async function confirmarSinHora(admin: Admin, telefono: string, abiertos: PaqueteAbierto[]): Promise<void> {
-  const esperando = abiertos.filter((p) => ESTADOS_ESPERANDO.includes(p.estado));
-  if (esperando.length === 0) return;
-  await admin
-    .from("paquetes")
-    .update({ estado: "confirmado", hora_confirmacion: new Date().toISOString() })
-    .in("id", esperando.map((p) => p.id))
-    .in("estado", ESTADOS_ESPERANDO);
-  await responder(admin, telefono, esperando[0].id, {
-    tipo: "respuesta",
-    ...texto(textoUbicacionRecibida(await telefonoDelRepartidor(admin, esperando[0].id))),
-  });
-}
-
 /**
  * Lo que pasa cuando un cliente escribe o toca un botón. Sin sesión de usuario: usa la clave de
  * servidor. Cada paso solo toca los paquetes de ESE teléfono que están en un estado válido.
@@ -196,11 +170,9 @@ export async function procesarEntrante(
       })
       .in("id", abiertos.map((p) => p.id));
 
-    // Solo se responde la primera vez que manda su ubicación: con hora, el cierre; sin hora, que la acuerde con su repartidor
-    if (yaTeniaUbicacion) return;
+    // Sin mensajes intermedios: solo se responde si ya eligió hora y es la primera vez que manda su ubicación
     const confirmados = abiertos.filter((p) => p.estado === "confirmado");
-    if (confirmados.length > 0) await confirmarCoordinacion(admin, telefono, confirmados.map((p) => p.id));
-    else await confirmarSinHora(admin, telefono, abiertos);
+    if (confirmados.length > 0 && !yaTeniaUbicacion) await confirmarCoordinacion(admin, telefono, confirmados.map((p) => p.id));
     return;
   }
 
@@ -213,11 +185,9 @@ export async function procesarEntrante(
       .from("paquetes")
       .update({ direccion_entrega_texto: entrante.texto.trim().slice(0, 500), ubicacion_entrega_en: new Date().toISOString() })
       .in("id", abiertos.map((p) => p.id));
-    // Igual que con el pin
-    if (yaTeniaUbicacion) return;
+    // Igual que con el pin: solo se responde si ya eligió hora y es la primera vez que da su ubicación
     const confirmados = abiertos.filter((p) => p.estado === "confirmado");
-    if (confirmados.length > 0) await confirmarCoordinacion(admin, telefono, confirmados.map((p) => p.id));
-    else await confirmarSinHora(admin, telefono, abiertos);
+    if (confirmados.length > 0 && !yaTeniaUbicacion) await confirmarCoordinacion(admin, telefono, confirmados.map((p) => p.id));
     return;
   }
 
@@ -245,9 +215,8 @@ export async function procesarEntrante(
   }
 
   if (entrante.tipo === "rango") {
-    // Ya tiene hora y ubicación: cualquier cambio lo arregla con el repartidor, el bot no insiste.
-    // Si solo había dado la ubicación (sin hora), la hora que escriba sí se guarda.
-    if (abiertos.some((p) => p.estado === "confirmado" && tieneUbicacion(p) && (p.hora_preferida || p.ventana_horaria))) return;
+    // Ya quedó coordinado (hora y ubicación): cualquier cambio lo arregla con el repartidor, el bot no insiste
+    if (abiertos.some((p) => p.estado === "confirmado" && tieneUbicacion(p))) return;
 
     await admin
       .from("paquetes")
