@@ -32,9 +32,13 @@ const minutosHastaLlegar = (acumuladoMin: number) => Math.max(0, acumuladoMin - 
 
 const formatoHora = (d: Date) => d.toLocaleTimeString("es-DO", { hour: "numeric", minute: "2-digit", hour12: true });
 
-/** Avisa por WhatsApp al cliente que el repartidor va hacia su casa (el servidor evita repetirlo). */
-function BotonVoy({ id, minutos, bloqueada, grande = false }: { id: string; minutos: number; bloqueada: boolean; grande?: boolean }) {
-  const [estado, setEstado] = useState<"libre" | "enviando" | "enviado" | "error">("libre");
+/**
+ * Avisa por WhatsApp al cliente que el repartidor va hacia su casa (el servidor evita repetirlo y no envía de
+ * noche). Primero pregunta: es un mensaje real que le llega al cliente.
+ */
+function BotonVoy({ id, nombre, minutos, bloqueada, grande = false }: { id: string; nombre: string; minutos: number; bloqueada: boolean; grande?: boolean }) {
+  const [estado, setEstado] = useState<"libre" | "preguntando" | "enviando" | "enviado" | "error">("libre");
+  const [error, setError] = useState<string | null>(null);
   const enviar = async () => {
     setEstado("enviando");
     try {
@@ -43,17 +47,35 @@ function BotonVoy({ id, minutos, bloqueada, grande = false }: { id: string; minu
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ paqueteId: id, minutos: Math.round(minutos) }),
       });
-      setEstado(r.ok ? "enviado" : "error");
+      if (r.ok) return setEstado("enviado");
+      const datos = (await r.json().catch(() => ({}))) as { error?: string };
+      setError(datos.error ?? "No se pudo avisar.");
+      setEstado("error");
     } catch {
+      setError("No hay conexión.");
       setEstado("error");
     }
   };
   const base = grande ? "col-span-2 rounded-lg border border-white/30 py-3 text-center" : "shrink-0 rounded-md border border-linea px-3 py-2 text-sm font-semibold";
   if (estado === "enviado") return <span className={`${base} ${grande ? "text-white/70" : "text-tinta-2"}`}>Cliente avisado ✓</span>;
+  if (estado === "preguntando") {
+    return (
+      <span role="alertdialog" aria-label="Confirmar aviso" className={`${grande ? "col-span-2" : "shrink-0"} flex flex-col gap-2 rounded-lg border-2 border-acento p-2 text-sm`}>
+        <span className="font-semibold">¿Avisar a {nombre.split(" ")[0]} que vas en camino?</span>
+        <span className="flex gap-2">
+          <button type="button" onClick={enviar} className="flex-1 rounded-md bg-acento px-3 py-2 font-bold text-[#1a0900]">Sí, avisar</button>
+          <button type="button" onClick={() => setEstado("libre")} className="flex-1 rounded-md border border-linea px-3 py-2 font-semibold">No</button>
+        </span>
+      </span>
+    );
+  }
   return (
-    <button type="button" onClick={enviar} disabled={bloqueada || estado === "enviando"} className={`${base} disabled:opacity-40`}>
-      {estado === "enviando" ? "Avisando…" : estado === "error" ? "No se pudo, reintentar" : "Voy para allá 🛵"}
-    </button>
+    <span className={`${grande ? "col-span-2" : "shrink-0"} flex flex-col gap-1`}>
+      <button type="button" onClick={() => setEstado("preguntando")} disabled={bloqueada || estado === "enviando"} className={`${base} disabled:opacity-40`}>
+        {estado === "enviando" ? "Avisando…" : estado === "error" ? "No se pudo, reintentar" : "Voy para allá 🛵"}
+      </button>
+      {estado === "error" && error && <span role="alert" className={`text-xs ${grande ? "text-white/80" : "text-rojo"}`}>{error}</span>}
+    </span>
   );
 }
 
@@ -160,7 +182,7 @@ export function RutaOptimizada({ paradas, bloqueada = false }: { paradas: Parada
               Entregar
             </Link>
           )}
-          <BotonVoy id={parada.id} minutos={minutosHastaLlegar(siguiente.acumuladoMin)} bloqueada={bloqueada} grande />
+          <BotonVoy id={parada.id} nombre={parada.nombre} minutos={minutosHastaLlegar(siguiente.acumuladoMin)} bloqueada={bloqueada} grande />
         </div>
       </div>
 
@@ -199,7 +221,7 @@ export function RutaOptimizada({ paradas, bloqueada = false }: { paradas: Parada
                   </span>
                   {p.nota && <span className="block truncate text-xs font-medium">Escribió: «{p.nota}»</span>}
                 </span>
-                <BotonVoy id={p.id} minutos={minutosHastaLlegar(o.acumuladoMin)} bloqueada={bloqueada} />
+                <BotonVoy id={p.id} nombre={p.nombre} minutos={minutosHastaLlegar(o.acumuladoMin)} bloqueada={bloqueada} />
                 {bloqueada ? (
                   <span aria-disabled="true" className="shrink-0 rounded-md border border-linea px-3 py-2 text-sm font-semibold opacity-40">Entregar</span>
                 ) : (

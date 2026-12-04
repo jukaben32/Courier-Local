@@ -5,7 +5,9 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { enviarPorWhatsApp } from "@/lib/whatsapp/cliente";
 import { cuerpoTexto } from "@/lib/whatsapp/envio";
+import { horaLocalRD } from "@/lib/whatsapp/mensajes";
 import { textoVoyEnCamino } from "@/lib/whatsapp/plantillas";
+import { ritmoDesdeEntorno } from "@/lib/whatsapp/proveedor";
 
 const Entrada = z.object({
   paqueteId: z.string().uuid(),
@@ -24,6 +26,11 @@ export async function POST(request: Request) {
   const entrada = Entrada.safeParse(await request.json().catch(() => null));
   if (!entrada.success) return falla("Datos incompletos.", 400);
   const { paqueteId, minutos } = entrada.data;
+
+  // De noche no se le escribe al cliente que va en camino (horario de envío, de 8 am a 7 pm por defecto)
+  const { horaDesde, horaHasta } = ritmoDesdeEntorno();
+  const hora = Number(horaLocalRD().split(":")[0]);
+  if (hora < horaDesde || hora >= horaHasta) return falla(`Fuera de horario: solo se avisa de ${horaDesde}:00 a ${horaHasta}:00.`, 409);
 
   // RLS: el repartidor solo ve los paquetes que tiene asignados
   const supabase = await createClient();
