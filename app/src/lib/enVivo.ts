@@ -11,7 +11,7 @@ export interface MensajeDelDia {
   estado: string;
   contenido: string | null;
   creado_en: string;
-  /** En fotos y videos del cliente: "chatId|messageId" para verlos. */
+  /** En fotos y videos del cliente: "media:<id>" (Meta) para verlos. */
   proveedor_id: string | null;
 }
 
@@ -27,6 +27,8 @@ export interface PaqueteDelCliente {
   dia_entrega: string | null;
   tiene_ubicacion: boolean;
   sector: string | null;
+  /** Repartidor al que pertenece el paquete. */
+  repartidor?: string | null;
 }
 
 export type EstadoConversacion = "atencion" | "confirmado" | "respondio" | "esperando" | "fallido";
@@ -36,6 +38,8 @@ export interface FilaEnVivo {
   nombre: string;
   guias: string[];
   sector: string | null;
+  /** Repartidor(es) de sus paquetes ("Julius"); null si no tienen. */
+  repartidor: string | null;
   estado: EstadoConversacion;
   /** Estado del aviso en el teléfono del cliente: enviado, entregado, leido o fallido. */
   aviso: string | null;
@@ -56,7 +60,7 @@ const ORDEN_AVISO = ["enviado", "entregado", "leido"];
 
 /** Foto o video del cliente que se puede abrir desde la app. */
 export function esArchivoVisible(m: MensajeDelDia): boolean {
-  return m.direccion === "entrante" && (m.contenido === "[foto]" || m.contenido === "[video]") && !!m.proveedor_id?.includes("|");
+  return m.direccion === "entrante" && (m.contenido === "[foto]" || m.contenido === "[video]") && /^media:\d+$/.test(m.proveedor_id ?? "");
 }
 
 /** "14:00:00" y "16:00:00" -> "2:00 pm a 4:00 pm" */
@@ -126,6 +130,7 @@ export function resumirConversaciones(
       nombre: deEl[0]?.nombre_etiqueta ?? telefono,
       guias: deEl.map((p) => p.numero_guia),
       sector: deEl[0]?.sector ?? null,
+      repartidor: [...new Set(deEl.map((p) => p.repartidor).filter((r): r is string => !!r))].join(" / ") || null,
       estado,
       aviso,
       eligio,

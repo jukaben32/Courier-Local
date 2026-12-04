@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { esOficina, obtenerUsuarioActual } from "@/lib/sesion";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { configMeta, VERSION_GRAPH } from "@/lib/whatsapp/proveedor";
 
@@ -7,16 +8,26 @@ import { configMeta, VERSION_GRAPH } from "@/lib/whatsapp/proveedor";
 // El archivo vive en Meta; esta ruta lo trae sin exponer el token al navegador.
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const usuario = await obtenerUsuarioActual();
-  if (!usuario || !esOficina(usuario)) return NextResponse.json({ error: "No autorizado." }, { status: 401 });
+  const esRepartidor = usuario?.rol === "repartidor" && !!usuario.repartidorId;
+  if (!usuario || !(esOficina(usuario) || esRepartidor)) return NextResponse.json({ error: "No autorizado." }, { status: 401 });
 
   const { id } = await params;
   const supabase = await createClient();
-  const { data: mensaje } = await supabase
+  const { data: mensaje } = await createAdminClient()
     .from("mensajes_whatsapp")
-    .select("proveedor_id")
+    .select("proveedor_id, telefono")
     .eq("id", id)
     .eq("direccion", "entrante")
     .maybeSingle();
+
+  // El repartidor solo ve las fotos de clientes que tienen un paquete suyo (la sesión del repartidor solo ve los suyos)
+  if (esRepartidor && mensaje) {
+    const { count } = await supabase
+      .from("paquetes")
+      .select("id, destinatarios!inner(telefono)", { count: "exact", head: true })
+      .eq("destinatarios.telefono", mensaje.telefono);
+    if (!count) return NextResponse.json({ error: "No autorizado." }, { status: 401 });
+  }
 
   const mediaId = /^media:(\d+)$/.exec(mensaje?.proveedor_id ?? "")?.[1];
   const config = configMeta();

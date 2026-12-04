@@ -14,9 +14,10 @@ export default async function LayoutRepartidor({ children }: { children: React.R
   return (
     <div className="mx-auto min-h-screen max-w-lg">
       <header className="sticky top-0 z-10 flex items-center justify-between bg-tinta px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white">
-        <nav aria-label="Principal" className="flex items-center gap-4">
-          <Link href="/ruta" className="font-display text-lg font-semibold">Mi ruta</Link>
-          <Link href="/mi-resumen" className="font-display text-lg font-semibold text-white/75">Mi resumen</Link>
+        <nav aria-label="Principal" className="flex items-center gap-3">
+          <Link href="/ruta" className="font-display text-base font-semibold sm:text-lg">Mi ruta</Link>
+          <Link href="/mis-clientes" className="font-display text-base font-semibold sm:text-lg text-white/75">En vivo</Link>
+          <Link href="/mi-resumen" className="font-display text-base font-semibold sm:text-lg text-white/75">Mi resumen</Link>
         </nav>
         <form action={cerrarSesion} className="flex items-center gap-3 text-sm">
           <span className="hidden text-white/70 sm:inline">{usuario.nombre}</span>

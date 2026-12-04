@@ -69,7 +69,7 @@ describe("resumirConversaciones", () => {
   });
 
   it("cuenta las fotos y videos de la casa que se pueden abrir", () => {
-    const foto = msj("1", "entrante", 3, { contenido: "[foto]", proveedor_id: "99@lid|false_99@lid_A" });
+    const foto = msj("1", "entrante", 3, { contenido: "[foto]", proveedor_id: "media:987654321" });
     const audio = msj("1", "entrante", 4, { contenido: "[nota de voz]" });
     const [f] = resumirConversaciones([msj("1", "saliente", 0), foto, audio, msj("1", "saliente", 4)], [paquete("1")], FRANJAS, AHORA);
     expect(f.fotos).toBe(1);
@@ -84,4 +84,17 @@ describe("resumirConversaciones", () => {
 
 it("horaLegible", () => {
   expect([horaLegible("09:30:00"), horaLegible("12:00:00"), horaLegible("15:00:00"), horaLegible("00:15:00")]).toEqual(["9:30 am", "12:00 pm", "3:00 pm", "12:15 am"]);
+});
+
+describe("repartidor y fotos en En vivo", () => {
+  it("muestra el repartidor de la conversación y reconoce las fotos de Meta", () => {
+    const mensajes = [
+      { id: "m1", telefono: "8295550123", direccion: "entrante" as const, tipo: "respuesta", estado: "entregado", contenido: "[foto]", creado_en: "2026-12-03T15:00:00Z", proveedor_id: "media:123456" },
+    ];
+    const paquete = { telefono: "8295550123", numero_guia: "SP1", nombre_etiqueta: "Ana", estado: "notificado", ventana_horaria: null, hora_preferida: null, hora_hasta: null, dia_entrega: null, tiene_ubicacion: false, sector: "Miramar", repartidor: "Julius" };
+    const [fila] = resumirConversaciones(mensajes, [paquete, { ...paquete, numero_guia: "SP2", repartidor: "Julius" }], {}, new Date("2026-12-03T16:00:00Z"));
+    expect(fila.repartidor).toBe("Julius");
+    expect(fila.guias).toEqual(["SP1", "SP2"]);
+    expect(fila.fotos).toBe(1);
+  });
 });
