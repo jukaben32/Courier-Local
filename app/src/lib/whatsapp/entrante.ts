@@ -6,11 +6,12 @@ import { enviarPorWhatsApp } from "./cliente";
 import { ESTADOS_CON_RUTA, paquetesDelCliente, procesarEntrante, responder } from "./conversacion";
 import { esAcuse, pareceDireccion, traeHoraExplicita } from "./direccion";
 import { cuerpoTexto } from "./envio";
+import { enlaceDeMapa, esPregunta, esRespuestaAutomatica, separarSaludo } from "./entender";
 import { etiquetaRango } from "./horas";
 import { responderConIA } from "./ia-respaldo";
 import { interpretarRespuestaTexto, type OpcionMenu } from "./menu";
 import type { EventoMeta } from "./mensajes";
-import { textoAclararHora, textoDerivar } from "./plantillas";
+import { textoAclararHora, textoDerivar, textoSaludoPedirHora } from "./plantillas";
 import { configHorasDesdeEntorno } from "./proveedor";
 
 // Qué se hace con cada cosa que llega de WhatsApp: estados de los mensajes y respuestas de clientes.
@@ -20,6 +21,8 @@ type Admin = ReturnType<typeof createAdminClient>;
 const RESPUESTA_NO = "Gracias por avisar. No te volveremos a escribir por este paquete.";
 /** Marca en mensajes_whatsapp.plantilla para no repetir la derivación el mismo día. */
 const MARCA_DERIVAR = "derivar";
+/** Marca del saludo ("¡Hola! ¿A qué hora…?"): máximo uno al día. */
+const MARCA_SALUDO = "saludo";
 
 // Un estado solo avanza (enviado -> entregado -> leído), nunca retrocede
 const PREVIOS: Record<string, string[]> = {
@@ -64,15 +67,36 @@ export async function procesarEvento(admin: Admin, evento: EventoMeta): Promise<
   const texto = evento.texto;
   if (!texto) return;
 
+  // Respuesta automática de otro negocio ("Gracias por comunicarte con…"): se anota y nunca se contesta
+  if (esRespuestaAutomatica(texto)) return anotarSinRespuesta(admin, telefono, texto);
+
+  // Solo saludó ("Hola", "Buenas tardes"): si aún falta su hora se le pregunta con amabilidad (una vez al día)
+  const { soloSaludo, resto } = separarSaludo(texto);
+  if (soloSaludo) {
+    await anotarSinRespuesta(admin, telefono, texto);
+    if (!coordinado && abiertos.some((p) => p.estado === "recibido" || p.estado === "notificado")) await saludar(admin, telefono);
+    return;
+  }
+  // Lo que escribió después del saludo es lo que se interpreta ("Hola, estoy disponible")
+  const mensaje = resto || texto;
+
+  // Enlace de Google Maps pegado como texto: con coordenadas es la ubicación; si no, se guarda para que el repartidor lo abra
+  const mapa = enlaceDeMapa(mensaje);
+  if (mapa && abiertos.length > 0) {
+    if ("punto" in mapa) await procesarEntrante({ telefono, tipo: "ubicacion", ...mapa.punto }, { soloLoEntendido: true, textoOriginal: texto });
+    else await procesarEntrante({ telefono, tipo: "direccion", texto: mapa.enlace }, { soloLoEntendido: true, textoOriginal: texto });
+    return;
+  }
+
   const { data: menu } = await admin.from("menus_whatsapp").select("opciones").eq("telefono", telefono).maybeSingle();
 
   // Mucha gente no sabe mandar el pin: una dirección escrita con referencias también vale como ubicación
-  if (!coordinado && abiertos.length > 0 && pareceDireccion(texto)) {
-    await procesarEntrante({ telefono, tipo: "direccion", texto }, { soloLoEntendido: true, textoOriginal: texto });
-    if (!traeHoraExplicita(texto)) return;
+  if (!coordinado && abiertos.length > 0 && pareceDireccion(mensaje)) {
+    await procesarEntrante({ telefono, tipo: "direccion", texto: mensaje }, { soloLoEntendido: true, textoOriginal: texto });
+    if (!traeHoraExplicita(mensaje)) return;
   }
 
-  const interpretacion = interpretarRespuestaTexto(texto, (menu?.opciones ?? []) as OpcionMenu[], configHorasDesdeEntorno(process.env));
+  const interpretacion = interpretarRespuestaTexto(mensaje, (menu?.opciones ?? []) as OpcionMenu[], configHorasDesdeEntorno(process.env));
 
   if (interpretacion?.tipo === "rechazo") {
     await anotarSinRespuesta(admin, telefono, "NO");
@@ -83,15 +107,20 @@ export async function procesarEvento(admin: Admin, evento: EventoMeta): Promise<
   if (abiertos.length === 0 || coordinado) {
     await anotarSinRespuesta(admin, telefono, texto);
     // "ok" y "gracias" no necesitan respuesta
-    return esAcuse(texto) ? undefined : derivar(admin, telefono);
+    return esAcuse(mensaje) ? undefined : derivar(admin, telefono);
   }
 
   if (!interpretacion) {
-    if (esAcuse(texto)) return anotarSinRespuesta(admin, telefono, texto);
+    // Una pregunta o un reclamo ("¿por dónde anda?", "nadie me respondió"): lo atiende su repartidor
+    if (esPregunta(mensaje)) {
+      await anotarSinRespuesta(admin, telefono, texto);
+      return derivar(admin, telefono);
+    }
+    if (esAcuse(mensaje)) return anotarSinRespuesta(admin, telefono, texto);
     // Ya dio su hora y solo falta dónde: lo que escribe (aunque sea corto, "Calle 20") es su dirección
     const faltaUbicacion = abiertos.some((p) => p.estado === "confirmado" && p.ubicacion_entrega_lat === null && !p.direccion_entrega_texto);
-    if (faltaUbicacion && texto.trim().length >= 4) {
-      await procesarEntrante({ telefono, tipo: "direccion", texto }, { soloLoEntendido: true, textoOriginal: texto });
+    if (faltaUbicacion && mensaje.trim().length >= 4) {
+      await procesarEntrante({ telefono, tipo: "direccion", texto: mensaje }, { soloLoEntendido: true, textoOriginal: texto });
       return;
     }
     // No se entiende: primero Claude intenta responder (solo con IA_RESPALDO_ACTIVA=true)
@@ -102,6 +131,33 @@ export async function procesarEvento(admin: Admin, evento: EventoMeta): Promise<
   }
 
   await procesarEntrante({ telefono, ...interpretacion.entrante }, { soloLoEntendido: true, textoOriginal: texto });
+}
+
+/** Responde a un saludo pidiendo la hora, sin gastar la aclaración "No te entendí". Máximo una vez al día. */
+async function saludar(admin: Admin, telefono: string): Promise<void> {
+  const hace24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { count } = await admin
+    .from("mensajes_whatsapp")
+    .select("id", { count: "exact", head: true })
+    .eq("telefono", telefono)
+    .eq("plantilla", MARCA_SALUDO)
+    .gte("creado_en", hace24h);
+  if (count) return;
+
+  const config = configHorasDesdeEntorno(process.env);
+  const contenido = textoSaludoPedirHora(etiquetaRango(config.desde, config.hasta));
+  const [envio] = await enviarPorWhatsApp([{ telefono, cuerpo: cuerpoTexto(contenido) }]);
+  await admin.from("mensajes_whatsapp").insert({
+    paquete_id: null,
+    telefono,
+    direccion: "saliente",
+    tipo: "respuesta",
+    plantilla: MARCA_SALUDO,
+    estado: envio.ok ? "enviado" : "fallido",
+    contenido,
+    proveedor_id: envio.id ?? null,
+    error: envio.error ?? null,
+  });
 }
 
 /** Le dice a quién llamar: su repartidor si tiene paquete, o la oficina. Máximo una vez al día. */

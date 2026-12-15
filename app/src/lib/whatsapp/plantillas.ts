@@ -160,6 +160,11 @@ export function textoOtraPersona(faltaUbicacion: boolean, faltaHora: boolean): s
 }
 
 /** Cuando no se entiende la hora: una sola aclaración, con un ejemplo, y se acabó. */
+/** Respuesta a un saludo solo ("Hola", "Buenas tardes") cuando todavía falta su hora. */
+export function textoSaludoPedirHora(horario: string): string {
+  return `¡Hola! 👋 ¿A qué hora puedes recibir tu paquete? Escríbenos, por ejemplo: *entre 2 y 4 de la tarde* o *ahora mismo*. Entregamos de ${horario}.`;
+}
+
 export function textoAclararHora(horario: string): string {
   return `No te entendí 🙏 Escríbenos la hora así: *entre 2 y 4 de la tarde*. Entregamos de ${horario}.`;
 }

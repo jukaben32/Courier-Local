@@ -20,9 +20,21 @@ export function normalizar(texto: string): string {
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .replace(/\./g, "")
-    .replace(/[–—]/g, "-")
+    .replace(/[–—_]/g, "-")
+    // Errores de escritura frecuentes: "alas 2", "ala 2", "a eso de 6", "2de la tarde"
+    .replace(/(\d)(de|a|y)\b/g, "$1 $2")
+    .replace(/\balas\b/g, "a las")
+    .replace(/\bala (?=\d)/g, "a las ")
+    .replace(/\b(?:a |el |como a |como )?eso de (?:las? )?(?=\d)/g, "a las ")
+    .replace(/\s+/g, " ")
     .trim();
 }
+
+// "Ahora mismo", "estoy en casa", "ya pueden venir": puede recibir YA (si no dice además otra hora)
+const AHORA =
+  /\b(ahora|ahoramismo|ahorita|ya mismo|en este momento|de una vez|estoy en (?:la |mi )?casa|estoy disponible|disponible|los? espero|pueden venir|puede venir|ya pueden|pueden? traer\w*|lo puedo recibir|puedo recibirlo|lo puedo entregar|traiganlo|traiganmelo)\b/;
+// …salvo que diga que NO está o que será más tarde
+const NO_AHORA = /\b(no estoy|no estare|no puedo|no me encuentro|mas tarde|luego|despues|estare|cuando (?:este|llegue|vayan)|esa hora|manana)\b/;
 
 // "de 1 a dos", "a las tres": la gente escribe las horas con letras
 const NUMEROS_EN_LETRAS: Record<string, string> = {
@@ -61,16 +73,20 @@ export function interpretarRango(texto: string, ahora: Date, config: ConfigHoras
   let desde: number | null = null;
   let hasta: number | null = null;
 
-  const rango = t.match(RANGO);
-  if (rango) {
+  // Si escribe dos rangos ("12-2 am 4-6 pm") vale el primero que cae en el horario de entrega
+  const rangos = [...t.matchAll(new RegExp(RANGO.source, "g"))].map((rango) => {
     const [, h1, , marca1, h2, min2, marca2] = rango;
     const fin = resolver(Number(h2), marca2);
     // "10 a 2 pm": el inicio toma la marca del final solo si queda antes que el final
     const conMarcaDelFinal = !marca1 && marca2 ? resolver(Number(h1), marca2) : null;
     const inicio = conMarcaDelFinal !== null && conMarcaDelFinal < fin ? conMarcaDelFinal : resolver(Number(h1), marca1);
-    desde = inicio;
-    hasta = Number(min2 ?? 0) > 0 ? fin + 1 : fin;
-  } else if (/\b(?:cualquier hora|cualquier momento|todo el dia|cuando sea|a cualquier hora)\b/.test(t)) {
+    return { inicio, fin: Number(min2 ?? 0) > 0 ? fin + 1 : fin };
+  });
+  const rango = rangos.find((r) => Math.min(r.fin, config.hasta) > Math.max(r.inicio, config.desde)) ?? rangos[0];
+  if (rango) {
+    desde = rango.inicio;
+    hasta = rango.fin;
+  } else if (/\b(?:cualquier hora|cualquier momento|todo el dia|cuando sea|a cualquier hora|a la hora que (?:quieran|quiera|sea|gusten|guste))\b/.test(t)) {
     desde = config.desde;
     hasta = config.hasta;
   } else if (TOPE.test(t)) {
@@ -96,6 +112,13 @@ export function interpretarRango(texto: string, ahora: Date, config: ConfigHoras
     } else if (/\b(?:por|en|de|durante|a) la noche\b/.test(t)) {
       desde = 17;
       hasta = config.hasta;
+    } else if (AHORA.test(t) && !NO_AHORA.test(t)) {
+      // Puede recibir ya: desde esta hora y por dos horas (solo dentro del horario de entrega)
+      const h = Number(horaLocalRD(ahora).split(":")[0]);
+      if (h >= config.hasta) return null;
+      const inicio = Math.max(h, config.desde);
+      const fin = Math.min(inicio + 2, config.hasta);
+      return fin > inicio ? { desde: inicio, hasta: fin, dia: "hoy" } : null;
     }
   }
   if (desde === null || hasta === null) return null;
