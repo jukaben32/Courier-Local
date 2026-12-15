@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 interface Enlace {
   href: string;
   texto: string;
+  /** Solo se muestra si la forma de trabajo incluye el escáner. */
+  soloConEscaner?: boolean;
 }
 
 interface Grupo {
@@ -16,13 +18,14 @@ interface Grupo {
 
 // Agrupado por lo que se hace en el día: preparar, repartir, entregar y administrar.
 // La entrada de paquetes es Importar listado; el reparto se revisa y se avisa en "Revisar y avisar".
-// No hay escáner: la oficina ya escanea en Silpopack.
+// El escáner solo aparece si el dueño elige «Lista + escáner» en Importar listado (la oficina ya escanea en Silpopack).
 const GRUPOS: Grupo[] = [
   { enlaces: [{ href: "/", texto: "Resumen" }] },
   {
     titulo: "Preparación",
     enlaces: [
       { href: "/importar", texto: "Importar listado" },
+      { href: "/escanear", texto: "Escáner", soloConEscaner: true },
       { href: "/reparto", texto: "Revisar y avisar" },
       { href: "/paquetes", texto: "Paquetes" },
       { href: "/en-vivo", texto: "En vivo" },
@@ -55,7 +58,17 @@ const GRUPO_DUENO: Grupo = {
 };
 const GRUPO_SIMULADOR: Grupo = { titulo: "Pruebas", enlaces: [{ href: "/simulador", texto: "Simulador" }] };
 
-export function MenuPrincipal({ simulado, esDueno, excepcionesPendientes }: { simulado: boolean; esDueno: boolean; excepcionesPendientes: number }) {
+export function MenuPrincipal({
+  simulado,
+  esDueno,
+  excepcionesPendientes,
+  conEscaner = false,
+}: {
+  simulado: boolean;
+  esDueno: boolean;
+  excepcionesPendientes: number;
+  conEscaner?: boolean;
+}) {
   const ruta = usePathname();
   const grupos = [...GRUPOS, ...(esDueno ? [GRUPO_DUENO] : []), ...(simulado ? [GRUPO_SIMULADOR] : [])];
 
@@ -69,7 +82,7 @@ export function MenuPrincipal({ simulado, esDueno, excepcionesPendientes }: { si
           className={`flex shrink-0 items-center gap-1 md:ml-0 md:rounded-lg md:border-l-0 md:bg-white/5 md:p-1 ${grupo.titulo ? "md:pl-3" : ""} ${i > 0 ? "ml-2 border-l border-white/15 pl-3" : ""}`}
         >
           {grupo.titulo && <span className="select-none text-[10px] font-semibold uppercase tracking-widest text-white/45">{grupo.titulo}</span>}
-          {grupo.enlaces.map((enlace) => {
+          {grupo.enlaces.filter((enlace) => !enlace.soloConEscaner || conEscaner).map((enlace) => {
             // "/" (Resumen) solo está activo en la raíz; si no, todas las pantallas lo marcarían
             const activo = enlace.href === "/" ? ruta === "/" : ruta.startsWith(enlace.href);
             return (

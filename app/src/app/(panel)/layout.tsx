@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { cerrarSesion } from "@/app/login/actions";
+import { leerAjustes } from "@/lib/ajustesDatos";
 import { esOficina, obtenerUsuarioActual } from "@/lib/sesion";
 import { createClient } from "@/lib/supabase/server";
 import { whatsappSimulado } from "@/lib/whatsapp/cliente";
@@ -14,6 +15,7 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
   if (!esOficina(usuario)) redirect("/ruta");
 
   const supabase = await createClient();
+  const ajustes = await leerAjustes();
   const { count: excepcionesPendientes } = await supabase
     .from("solicitudes_excepcion")
     .select("id", { count: "exact", head: true })
@@ -26,7 +28,7 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
           <span className="font-display text-lg font-semibold tracking-tight">Courier Local</span>
           <div className="order-last min-w-0 basis-full">
-            <MenuPrincipal simulado={whatsappSimulado()} esDueno={usuario.rol === "dueno"} excepcionesPendientes={excepcionesPendientes ?? 0} />
+            <MenuPrincipal simulado={whatsappSimulado()} esDueno={usuario.rol === "dueno"} excepcionesPendientes={excepcionesPendientes ?? 0} conEscaner={ajustes.escaner} />
           </div>
           <div className="ml-auto flex items-center gap-3 text-sm">
             <span className="hidden text-white/70 sm:inline">{usuario.nombre}</span>

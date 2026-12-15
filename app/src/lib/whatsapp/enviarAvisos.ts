@@ -114,3 +114,11 @@ export async function avisarCambio(paqueteIds: string[], ahora: Date = new Date(
   if (paquetes.length === 0) return { enviados: 0, fallidos: 0 };
   return enviar(admin, paquetes, PLANTILLAS.cambioRepartidor.nombre, ahora);
 }
+
+/** Aviso de un paquete (o aviso de cambio de repartidor), por ejemplo al escanearlo. */
+export async function avisarPaquete(paqueteId: string, cambio: boolean, ahora: Date = new Date()): Promise<ResultadoAvisos> {
+  const admin = createAdminClient();
+  const { data } = await admin.from("paquetes").select(CAMPOS).eq("id", paqueteId);
+  const plantilla = cambio ? PLANTILLAS.cambioRepartidor.nombre : PLANTILLAS.avisoLlegada.nombre;
+  return enviar(admin, (data ?? []) as unknown as PaqueteNuevo[], plantilla, ahora);
+}

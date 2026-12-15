@@ -1,8 +1,10 @@
+import { leerAjustes } from "@/lib/ajustesDatos";
 import { leerEstadoEnvio } from "@/lib/estadoEnvioDatos";
 import { obtenerUsuarioActual } from "@/lib/sesion";
 import { createClient } from "@/lib/supabase/server";
 import type { SectorOpcion } from "../recibir/FormularioRecibir";
 import { EstadoEnvio } from "./EstadoEnvio";
+import { FormaDeTrabajo } from "./FormaDeTrabajo";
 import { ImportarListado } from "./ImportarListado";
 import { LimpiarDia } from "./LimpiarDia";
 
@@ -21,6 +23,7 @@ export const maxDuration = 120;
 export default async function PaginaImportar() {
   const supabase = await createClient();
   const usuario = await obtenerUsuarioActual();
+  const ajustes = await leerAjustes();
   const [{ count: totalPaquetes }, { data: sectoresBD }, { data: historial, error: errorHistorial }, estadoEnvio] = await Promise.all([
     supabase.from("paquetes").select("id", { count: "exact", head: true }),
     supabase.from("sectores").select("id, nombre, zonas(nombre)").order("nombre"),
@@ -48,6 +51,8 @@ export default async function PaginaImportar() {
           Falta preparar la base de datos: aplica <span className="font-mono">base-de-datos/009-importar-listado.sql</span> en Supabase.
         </p>
       )}
+
+      {usuario?.rol === "dueno" && <FormaDeTrabajo escaner={ajustes.escaner} />}
 
       {estadoEnvio && <EstadoEnvio datos={estadoEnvio} />}
 
