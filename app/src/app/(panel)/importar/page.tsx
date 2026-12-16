@@ -7,6 +7,8 @@ import { EstadoEnvio } from "./EstadoEnvio";
 import { FormaDeTrabajo } from "./FormaDeTrabajo";
 import { ImportarListado } from "./ImportarListado";
 import { LimpiarDia } from "./LimpiarDia";
+import { SeguimientoSilpopack } from "./SeguimientoSilpopack";
+import { leerResumenSilpopack } from "@/lib/silpopackDatos";
 
 interface Importacion {
   id: string;
@@ -57,6 +59,8 @@ export default async function PaginaImportar() {
       {estadoEnvio && <EstadoEnvio datos={estadoEnvio} />}
 
       <ImportarListado sectores={sectores} />
+
+      <SeguimientoSilpopack resumen={await leerResumenSilpopack()} ahora={new Date().getTime()} />
 
       {usuario?.rol === "dueno" && <LimpiarDia paquetes={totalPaquetes ?? 0} />}
 

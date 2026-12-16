@@ -1,9 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-// Rutas que no exigen sesión: el webhook de WhatsApp y las tareas programadas
+// Rutas que no exigen sesión: el webhook de WhatsApp, las tareas programadas y la actualización con Silpopack
 // (cada una se protege por su propia firma o clave secreta).
-const RUTAS_PUBLICAS = ["/api/webhooks", "/api/cron"];
+const RUTAS_PUBLICAS = ["/api/webhooks", "/api/cron", "/api/silpopack"];
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
