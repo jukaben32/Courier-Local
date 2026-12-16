@@ -4,11 +4,11 @@ import { z } from "zod";
 import { anotarSinSesion, aplicarSilpopack } from "@/lib/silpopackDatos";
 
 // Seguimiento con Silpopack: la tarea de la computadora de la oficina lee Silpopack cada 2 horas
-// y manda aquí lo que vio. Protegida con CRON_SECRET (sin ella rechaza todo).
+// y manda aquí lo que vio. Protegida con SILPOPACK_SECRET (sin ella rechaza todo).
 export const maxDuration = 120;
 
 function autorizado(request: Request): boolean {
-  const secreto = process.env.CRON_SECRET;
+  const secreto = process.env.SILPOPACK_SECRET;
   if (!secreto) return false;
   const recibido = request.headers.get("authorization") ?? "";
   const esperado = `Bearer ${secreto}`;
