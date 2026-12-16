@@ -263,6 +263,14 @@ export async function importarListado(formData: FormData): Promise<EstadoImporta
   const nombreRepartidor = new Map(((repartidoresActivos ?? []) as { id: string; nombre: string }[]).map((r) => [r.id, r.nombre]));
   const valido = (id: string | undefined) => (id && nombreRepartidor.has(id) ? id : undefined);
   const mapa = new Map(Object.entries(reparto.mapa).map(([nombre, id]) => [normalizarAlias(nombre), id]));
+  // Cada nombre de repartidor que trae Silpopack tiene que tener a quién corresponde: si se reparte por
+  // sector, el cliente recibe el teléfono de otro repartidor (pasó el 15-dic con «JOEL P1»).
+  if (reparto.usarListado && !valido(reparto.todos)) {
+    const sinElegir = [...new Set(leido.envios.map((e) => e.repartidorListado?.trim()).filter((n): n is string => !!n))].filter(
+      (n) => !valido(mapa.get(normalizarAlias(n)))
+    );
+    if (sinElegir.length > 0) return { error: `Falta elegir a quién corresponde: ${sinElegir.join(", ")}. No se importó nada.` };
+  }
   /** El repartidor ya decidido para esta fila, o undefined para repartir por sector. */
   const decidido = (e: EnvioListado) =>
     valido(reparto.todos) ?? (reparto.usarListado && e.repartidorListado ? valido(mapa.get(normalizarAlias(e.repartidorListado))) : undefined);

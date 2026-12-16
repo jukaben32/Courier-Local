@@ -185,7 +185,7 @@ export function ImportarListado({ sectores }: { sectores: SectorOpcion[] }) {
             <button
               type="button"
               onClick={confirmar}
-              disabled={importando || (aImportar.length === 0 && repetidasConRepartidor === 0) || !archivo}
+              disabled={importando || (aImportar.length === 0 && repetidasConRepartidor === 0) || !archivo || sinElegir.length > 0}
               className="rounded-lg bg-acento px-4 py-2.5 font-semibold text-[#1a0900] hover:bg-acento/90 disabled:opacity-50"
             >
               {importando
@@ -238,7 +238,7 @@ export function ImportarListado({ sectores }: { sectores: SectorOpcion[] }) {
                         onChange={(e) => setMapa((m) => ({ ...m, [n.nombre]: e.target.value }))}
                         className={`rounded-lg border bg-tarjeta px-2 py-2 text-sm ${mapa[n.nombre] ? "border-linea" : "border-rojo/60"}`}
                       >
-                        <option value="">— Por sector —</option>
+                        <option value="">— Elige el repartidor —</option>
                         {(revision.repartidores ?? []).map((r) => (
                           <option key={r.id} value={r.id}>{r.nombre}</option>
                         ))}
@@ -247,7 +247,9 @@ export function ImportarListado({ sectores }: { sectores: SectorOpcion[] }) {
                   ))}
                 </ul>
                 {sinElegir.length > 0 && (
-                  <p className="text-sm text-rojo">Sin elegir: {sinElegir.map((n) => n.nombre).join(", ")}. Esos paquetes se repartirán por sector.</p>
+                  <p role="alert" className="rounded-lg bg-rojo/10 px-3 py-2 text-sm font-semibold text-rojo">
+                    Falta elegir a quién corresponde: {sinElegir.map((n) => n.nombre).join(", ")}. Sin eso no se puede importar (los clientes recibirían el teléfono de otro repartidor).
+                  </p>
                 )}
               </div>
             )}
