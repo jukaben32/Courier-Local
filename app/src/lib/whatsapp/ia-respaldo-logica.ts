@@ -8,6 +8,8 @@ import type { RangoHoras } from "./rango";
 
 /** Modelo económico para entender mensajes (la lectura de cédulas sigue con Opus en cedulaIA.ts). */
 export const MODELO_RESPALDO = "claude-haiku-5-5";
+/** El mismo modelo, con el nombre que usa OpenRouter. */
+export const MODELO_OPENROUTER = "anthropic/claude-haiku-5.5";
 
 export const LecturaIA = z.object({
   intencion: z.enum(["hora", "fuera_de_horario", "pregunta_horario", "direccion", "acuse", "otra"]),
@@ -23,7 +25,7 @@ export const LECTURA_DESCONOCIDA: LecturaIA = { intencion: "otra", desde: null, 
 
 /** Solo se activa con el interruptor explícito y con la clave configurada. Apagado por defecto. */
 export function iaRespaldoActiva(entorno: Record<string, string | undefined> = process.env): boolean {
-  return entorno.IA_RESPALDO_ACTIVA === "true" && Boolean(entorno.ANTHROPIC_API_KEY);
+  return entorno.IA_RESPALDO_ACTIVA === "true" && Boolean(entorno.OPENROUTER_API_KEY || entorno.ANTHROPIC_API_KEY);
 }
 
 /** Instrucciones fijas para leer el mensaje de un cliente. */

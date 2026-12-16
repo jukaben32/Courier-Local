@@ -8,6 +8,7 @@ describe("iaRespaldoActiva", () => {
 
   it("necesita el interruptor en true y la clave", () => {
     expect(iaRespaldoActiva({ IA_RESPALDO_ACTIVA: "true", ANTHROPIC_API_KEY: "clave" })).toBe(true);
+    expect(iaRespaldoActiva({ IA_RESPALDO_ACTIVA: "true", OPENROUTER_API_KEY: "clave" })).toBe(true);
     expect(iaRespaldoActiva({ IA_RESPALDO_ACTIVA: "true" })).toBe(false);
   });
 });
