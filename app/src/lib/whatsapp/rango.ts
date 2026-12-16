@@ -19,8 +19,18 @@ export function normalizar(texto: string): string {
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
+    .replace(/\b(\d{1,2})\s*[./]\s*(1[0-2]|[1-9])\b(?!\s*[./]?\d)/g, "$1 a $2")
     .replace(/\./g, "")
     .replace(/[–—_]/g, "-")
+    // Habla dominicana: se comen letras ("toy en casa", "a la do", "depue de la sei", "pa la tre")
+    .replace(/\btoy\b/g, "estoy")
+    .replace(/\btamo\b/g, "estamos")
+    .replace(/\bta\b/g, "esta")
+    .replace(/\bpa\b/g, "para")
+    .replace(/\bdepue\b/g, "despues")
+    .replace(/\b(la|las|de|entre|y|a) do\b/g, "$1 2")
+    .replace(/\b(la|las|de|entre|y|a) tre\b/g, "$1 3")
+    .replace(/\b(la|las|de|entre|y|a) sei\b/g, "$1 6")
     // Errores de escritura frecuentes: "alas 2", "ala 2", "a eso de 6", "2de la tarde"
     .replace(/(\d)(de|a|y)\b/g, "$1 $2")
     .replace(/\balas\b/g, "a las")
@@ -32,9 +42,9 @@ export function normalizar(texto: string): string {
 
 // "Ahora mismo", "estoy en casa", "ya pueden venir": puede recibir YA (si no dice además otra hora)
 const AHORA =
-  /\b(ahora|ahoramismo|ahorita|ya mismo|en este momento|de una vez|estoy en (?:la |mi )?casa|estoy disponible|disponible|los? espero|pueden venir|puede venir|ya pueden|pueden? traer\w*|lo puedo recibir|puedo recibirlo|lo puedo entregar|traiganlo|traiganmelo)\b/;
+  /\b(ahora|ahoramismo|ya mismo|en este momento|de una vez|estoy en (?:la |mi )?casa|estoy disponible|disponible|los? espero|pueden venir|puede venir|ya pueden|pueden? traer\w*|lo puedo recibir|puedo recibirlo|lo puedo entregar|traiganlo|traiganmelo)\b/;
 // …salvo que diga que NO está o que será más tarde
-const NO_AHORA = /\b(no estoy|no estare|no puedo|no me encuentro|mas tarde|luego|despues|estare|cuando (?:este|llegue|vayan)|esa hora|manana)\b/;
+const NO_AHORA = /\b(no estoy|no estare|no puedo|no me encuentro|mas tarde|ahorita|horita|luego|despues|estare|cuando (?:este|llegue|vayan)|esa hora|manana)\b/;
 
 // "de 1 a dos", "a las tres": la gente escribe las horas con letras
 const NUMEROS_EN_LETRAS: Record<string, string> = {
@@ -47,6 +57,7 @@ function conNumeros(texto: string): string {
 }
 
 const PARTE_MANANA = /\b(?:por|en|de|durante|a) la manana\b/g;
+const DESDE = /\b(?:despues de|a partir de|desde)\s+(?:las?\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/;
 const TOPE = /\b(?:hasta|antes de)\s+(?:las?\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/;
 const RANGO =/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:a|y|hasta|-)\s*(?:las\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/;
 
@@ -86,8 +97,12 @@ export function interpretarRango(texto: string, ahora: Date, config: ConfigHoras
   if (rango) {
     desde = rango.inicio;
     hasta = rango.fin;
-  } else if (/\b(?:cualquier hora|cualquier momento|todo el dia|cuando sea|a cualquier hora|a la hora que (?:quieran|quiera|sea|gusten|guste))\b/.test(t)) {
+  } else if (/\b(?:cualquier hora|cualquier momento|todo el dia|cuando sea|a cualquier hora|a la hora que (?:el |ella )?(?:pueda|puedan|quieran|quiera|sea|gusten|guste)|tiene que ser hoy|(?:el )?dia de hoy)\b/.test(t) && !/\bno (?:puedo|podre|estoy|estare)\b/.test(t)) {
     desde = config.desde;
+    hasta = config.hasta;
+  } else if (DESDE.test(t)) {
+    const [, h, min, marca] = t.match(DESDE)!;
+    desde = resolver(Number(h), marca) + (Number(min ?? 0) > 0 ? 1 : 0);
     hasta = config.hasta;
   } else if (TOPE.test(t)) {
     // "hasta las 2 de la tarde" / "antes de las 3": disponible desde el inicio del horario hasta esa hora
@@ -130,10 +145,9 @@ export function interpretarRango(texto: string, ahora: Date, config: ConfigHoras
   if (dia === "hoy") {
     // Lo que ya pasó (o queda a menos del margen) no se puede cumplir hoy: se pasa a mañana
     const [h, m] = horaLocalRD(ahora).split(":").map(Number);
-    const primera = Math.ceil((h * 60 + m + config.margenMinutos) / 60);
-    if (hasta <= primera) dia = "manana";
+    if (hasta * 60 < h * 60 + m + config.margenMinutos) dia = "manana";
     // El inicio solo se mueve si ya pasó: "12 a 2" a las 11:49 sigue siendo de 12 a 2 (no de 1 a 2)
-    else desde = Math.max(desde, Math.ceil((h * 60 + m) / 60));
+    else desde = Math.min(Math.max(desde, Math.ceil((h * 60 + m) / 60)), hasta - 1);
   }
   return { desde, hasta, dia };
 }

@@ -7,11 +7,14 @@ import { ESTADOS_CON_RUTA, paquetesDelCliente, procesarEntrante, responder } fro
 import { esAcuse, pareceDireccion, traeHoraExplicita } from "./direccion";
 import { cuerpoTexto } from "./envio";
 import { enlaceDeMapa, esPregunta, esRespuestaAutomatica, separarSaludo } from "./entender";
-import { etiquetaRango } from "./horas";
-import { responderConIA } from "./ia-respaldo";
-import { interpretarRespuestaTexto, type OpcionMenu } from "./menu";
-import type { EventoMeta } from "./mensajes";
-import { textoAclararHora, textoDerivar, textoSaludoPedirHora } from "./plantillas";
+import { etiquetaRango, horaDeColumna } from "./horas";
+import { leerConIA } from "./ia-respaldo";
+import { rangoDeLectura, type LecturaIA } from "./ia-respaldo-logica";
+import { interpretarRespuestaTexto, type Interpretacion, type OpcionMenu } from "./menu";
+import { interpretarRango } from "./rango";
+import { diaDeRD } from "@/lib/periodoPago";
+import { horaLocalRD, type EventoMeta } from "./mensajes";
+import { textoAclararHora, textoCuando, textoDerivar, textoFueraDeHorario, textoSaludoPedirHora } from "./plantillas";
 import { configHorasDesdeEntorno } from "./proveedor";
 
 // Qué se hace con cada cosa que llega de WhatsApp: estados de los mensajes y respuestas de clientes.
@@ -96,7 +99,15 @@ export async function procesarEvento(admin: Admin, evento: EventoMeta): Promise<
     if (!traeHoraExplicita(mensaje)) return;
   }
 
-  const interpretacion = interpretarRespuestaTexto(mensaje, (menu?.opciones ?? []) as OpcionMenu[], configHorasDesdeEntorno(process.env));
+  const opciones = (menu?.opciones ?? []) as OpcionMenu[];
+  const config = configHorasDesdeEntorno(process.env);
+  let interpretacion: Interpretacion | null = interpretarRespuestaTexto(mensaje, opciones, config);
+  // Un número suelto sin menú de horas ("12", "4") es la hora a la que puede
+  const suelto = mensaje.match(/^\s*(\d{1,2})\s*[.!]?\s*$/);
+  if (!interpretacion && suelto && !opciones.some((o) => o.tipo === "hora")) {
+    const rango = interpretarRango(`a las ${suelto[1]}`, new Date(), config);
+    if (rango) interpretacion = { tipo: "entrante", entrante: { tipo: "rango", ...rango } };
+  }
 
   if (interpretacion?.tipo === "rechazo") {
     await anotarSinRespuesta(admin, telefono, "NO");
@@ -104,33 +115,104 @@ export async function procesarEvento(admin: Admin, evento: EventoMeta): Promise<
     return;
   }
 
-  if (abiertos.length === 0 || coordinado) {
+  if (abiertos.length === 0) {
     await anotarSinRespuesta(admin, telefono, texto);
-    // "ok" y "gracias" no necesitan respuesta
     return esAcuse(mensaje) ? undefined : derivar(admin, telefono);
   }
 
+  // Ya tenía hora y ubicación: puede pedir otra hora, preguntar cuándo le llega o explicar cómo llegar
+  if (coordinado) {
+    if (esAcuse(mensaje)) return anotarSinRespuesta(admin, telefono, texto);
+    if (interpretacion?.tipo === "entrante" && interpretacion.entrante.tipo === "rango" && !esPregunta(mensaje) && !pareceDireccion(mensaje)) {
+      await procesarEntrante({ telefono, ...interpretacion.entrante }, { soloLoEntendido: true, textoOriginal: texto, permitirCambio: true });
+      return;
+    }
+    if (await atenderConIA(admin, telefono, mensaje, texto)) return;
+    await anotarSinRespuesta(admin, telefono, texto);
+    return derivar(admin, telefono);
+  }
+
   if (!interpretacion) {
+    if (esAcuse(mensaje)) return anotarSinRespuesta(admin, telefono, texto);
+    // Primero Claude intenta entenderlo (solo con IA_RESPALDO_ACTIVA=true)
+    if (await atenderConIA(admin, telefono, mensaje, texto)) return;
     // Una pregunta o un reclamo ("¿por dónde anda?", "nadie me respondió"): lo atiende su repartidor
     if (esPregunta(mensaje)) {
       await anotarSinRespuesta(admin, telefono, texto);
       return derivar(admin, telefono);
     }
-    if (esAcuse(mensaje)) return anotarSinRespuesta(admin, telefono, texto);
     // Ya dio su hora y solo falta dónde: lo que escribe (aunque sea corto, "Calle 20") es su dirección
     const faltaUbicacion = abiertos.some((p) => p.estado === "confirmado" && p.ubicacion_entrega_lat === null && !p.direccion_entrega_texto);
     if (faltaUbicacion && mensaje.trim().length >= 4) {
       await procesarEntrante({ telefono, tipo: "direccion", texto: mensaje }, { soloLoEntendido: true, textoOriginal: texto });
       return;
     }
-    // No se entiende: primero Claude intenta responder (solo con IA_RESPALDO_ACTIVA=true)
-    if (await responderConIA(admin, telefono, texto)) return;
     // Si aún falta su hora, se le aclara UNA sola vez; después se le manda con su repartidor
     if (!(await aclararHora(admin, telefono, texto))) await derivar(admin, telefono);
     return;
   }
 
   await procesarEntrante({ telefono, ...interpretacion.entrante }, { soloLoEntendido: true, textoOriginal: texto });
+}
+
+/** Lo que ya quedó acordado con este cliente, si algo. */
+async function horarioAcordado(admin: Admin, telefono: string): Promise<{ horario: string; paraManana: boolean } | null> {
+  const paquetes = await paquetesDelCliente(admin, telefono, ESTADOS_CON_RUTA);
+  if (paquetes.length === 0) return null;
+  const { data } = await admin
+    .from("paquetes")
+    .select("hora_preferida, hora_hasta, dia_entrega")
+    .in("id", paquetes.map((p) => p.id))
+    .eq("estado", "confirmado")
+    .not("hora_preferida", "is", null)
+    .limit(1)
+    .maybeSingle();
+  const desde = horaDeColumna(data?.hora_preferida ?? null);
+  if (desde === null) return null;
+  return {
+    horario: etiquetaRango(desde, horaDeColumna(data?.hora_hasta ?? null) ?? desde + 1),
+    paraManana: !!data?.dia_entrega && data.dia_entrega > diaDeRD(new Date()),
+  };
+}
+
+/** Claude dice qué quiso el cliente y aquí se actúa. false = no se hizo nada y sigue el flujo normal. */
+async function atenderConIA(admin: Admin, telefono: string, mensaje: string, textoOriginal: string): Promise<boolean> {
+  const acordado = await horarioAcordado(admin, telefono);
+  const lectura: LecturaIA = await leerConIA(mensaje, acordado ? `${acordado.paraManana ? "mañana" : "hoy"} de ${acordado.horario}` : null);
+  const config = configHorasDesdeEntorno(process.env);
+  const [h, m] = horaLocalRD().split(":").map(Number);
+
+  const rango = rangoDeLectura(lectura, h * 60 + m, config);
+  if (rango) {
+    await procesarEntrante({ telefono, tipo: "rango", ...rango }, { soloLoEntendido: true, textoOriginal, permitirCambio: true });
+    return true;
+  }
+  if (lectura.intencion === "direccion") {
+    await procesarEntrante({ telefono, tipo: "direccion", texto: mensaje }, { soloLoEntendido: true, textoOriginal });
+    return true;
+  }
+  if (lectura.intencion === "acuse") {
+    await anotarSinRespuesta(admin, telefono, textoOriginal);
+    return true;
+  }
+
+  let contenido: string | null = null;
+  if (lectura.intencion === "fuera_de_horario") contenido = textoFueraDeHorario(etiquetaRango(config.desde, config.hasta));
+  else if (lectura.intencion === "pregunta_horario" && acordado) contenido = textoCuando(acordado.horario, acordado.paraManana);
+  if (!contenido) return false;
+
+  await anotarSinRespuesta(admin, telefono, textoOriginal);
+  // No se repite el mismo mensaje
+  const hace24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { count } = await admin
+    .from("mensajes_whatsapp")
+    .select("id", { count: "exact", head: true })
+    .eq("telefono", telefono)
+    .eq("contenido", contenido)
+    .gte("creado_en", hace24h);
+  if (count) return false;
+  await responder(admin, telefono, null, { tipo: "respuesta", cuerpo: cuerpoTexto(contenido), resumen: contenido });
+  return true;
 }
 
 /** Responde a un saludo pidiendo la hora, sin gastar la aclaración "No te entendí". Máximo una vez al día. */

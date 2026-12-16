@@ -1,72 +1,43 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { ESTADOS_CON_RUTA, paquetesDelCliente, responder } from "./conversacion";
-import { cuerpoTexto } from "./envio";
 import {
-  INSTRUCCIONES_RESPALDO,
+  LECTURA_DESCONOCIDA,
+  LecturaIA,
   MODELO_RESPALDO,
-  RespuestaIA,
-  construirContexto,
+  contextoDelMensaje,
   iaRespaldoActiva,
+  instruccionesRespaldo,
   interpretarSalida,
-  type PaqueteContexto,
 } from "./ia-respaldo-logica";
+import { horaLocalRD } from "./mensajes";
+import { configHorasDesdeEntorno } from "./proveedor";
 
-type Admin = ReturnType<typeof createAdminClient>;
-
-/** Pide a Claude una respuesta para el texto del cliente, con el contexto de sus paquetes. */
-async function redactarRespuesta(texto: string, paquetes: PaqueteContexto[]) {
-  const client = new Anthropic();
+/** Pregunta a Claude qué quiso decir el cliente. Lanza si la llamada falla. */
+export async function preguntarALaIA(mensaje: string, programado: string | null, horaActual: string = horaLocalRD()): Promise<LecturaIA> {
+  const client = new Anthropic({ timeout: 15_000, maxRetries: 1 });
   const respuesta = await client.messages.parse({
     model: MODELO_RESPALDO,
-    max_tokens: 300, // respuestas cortas: limita el costo
-    system: INSTRUCCIONES_RESPALDO,
-    messages: [
-      {
-        role: "user",
-        content: `Contexto del cliente:\n${construirContexto(paquetes)}\n\nMensaje del cliente:\n${texto}`,
-      },
-    ],
-    output_config: { format: zodOutputFormat(RespuestaIA) },
+    max_tokens: 500,
+    thinking: { type: "disabled" }, // clasificar no necesita razonar: más rápido y más barato
+    system: instruccionesRespaldo(configHorasDesdeEntorno(process.env)),
+    messages: [{ role: "user", content: contextoDelMensaje(horaActual, programado, mensaje) }],
+    output_config: { effort: "low", format: zodOutputFormat(LecturaIA) },
   });
   return interpretarSalida(respuesta.parsed_output);
 }
 
 /**
- * Respaldo para mensajes que el menú no entiende. Si la IA está apagada, si el cliente no tiene
- * paquetes abiertos o si Claude falla, no hace nada (devuelve false) y sigue el flujo normal.
- * Devuelve true solo si Claude respondió al cliente.
+ * Para los mensajes que las reglas no entienden. Con la IA apagada o si falla devuelve "otra"
+ * y el sistema sigue como siempre.
  */
-export async function responderConIA(admin: Admin, telefono: string, texto: string): Promise<boolean> {
-  if (!iaRespaldoActiva()) return false;
-
-  const paquetes = await paquetesDelCliente(admin, telefono, ESTADOS_CON_RUTA);
-  if (paquetes.length === 0) return false;
-
-  let salida;
+export async function leerConIA(mensaje: string, programado: string | null): Promise<LecturaIA> {
+  if (!iaRespaldoActiva()) return LECTURA_DESCONOCIDA;
   try {
-    salida = await redactarRespuesta(texto, paquetes);
+    return await preguntarALaIA(mensaje, programado);
   } catch (error) {
-    // Error de la IA: se registra sin datos del cliente y la persona lo atiende
+    // Se registra sin datos del cliente
     console.error("Respaldo IA falló:", error instanceof Error ? error.message : "desconocido");
-    return false;
+    return LECTURA_DESCONOCIDA;
   }
-  if (salida.accion === "pasar_a_persona") return false;
-
-  await admin.from("mensajes_whatsapp").insert({
-    paquete_id: paquetes[0].id,
-    telefono,
-    direccion: "entrante",
-    tipo: "respuesta",
-    estado: "entregado",
-    contenido: texto,
-  });
-  await responder(admin, telefono, paquetes[0].id, {
-    tipo: "respuesta",
-    cuerpo: cuerpoTexto(salida.texto),
-    resumen: salida.texto,
-  });
-  return true;
 }

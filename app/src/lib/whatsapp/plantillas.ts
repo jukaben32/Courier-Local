@@ -162,11 +162,21 @@ export function textoOtraPersona(faltaUbicacion: boolean, faltaHora: boolean): s
 /** Cuando no se entiende la hora: una sola aclaración, con un ejemplo, y se acabó. */
 /** Respuesta a un saludo solo ("Hola", "Buenas tardes") cuando todavía falta su hora. */
 export function textoSaludoPedirHora(horario: string): string {
-  return `¡Hola! 👋 ¿A qué hora puedes recibir tu paquete? Escríbenos, por ejemplo: *entre 2 y 4 de la tarde* o *ahora mismo*. Entregamos de ${horario}.`;
+  return `¡Hola! 👋 ¿A qué hora te llevamos tu paquete?\nEscribe solo la hora, por ejemplo: *2*\nO escribe: *ahora*\nEntregamos de ${horario}.`;
+}
+
+/** A quien pregunta cuándo le llega. */
+export function textoCuando(horario: string, paraManana: boolean): string {
+  return `Tu entrega quedó para *${paraManana ? "mañana" : "hoy"} de ${horario}* ✅ Si puedes a otra hora, escríbela, por ejemplo: *hoy de 2 a 4*.`;
+}
+
+/** A quien pide una hora en la que no se entrega. */
+export function textoFueraDeHorario(horario: string): string {
+  return `A esa hora no hacemos entregas 🙏 Entregamos de ${horario}. ¿A qué hora dentro de ese horario puedes recibir?`;
 }
 
 export function textoAclararHora(horario: string): string {
-  return `No te entendí 🙏 Escríbenos la hora así: *entre 2 y 4 de la tarde*. Entregamos de ${horario}.`;
+  return `No te entendí 🙏\nEscribe solo la hora, por ejemplo: *2*\nO escribe: *ahora*\nEntregamos de ${horario}.`;
 }
 
 /**

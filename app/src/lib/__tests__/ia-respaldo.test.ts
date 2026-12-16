@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { construirContexto, iaRespaldoActiva, interpretarSalida } from "../whatsapp/ia-respaldo-logica";
+import { contextoDelMensaje, iaRespaldoActiva, interpretarSalida, rangoDeLectura } from "../whatsapp/ia-respaldo-logica";
 
 describe("iaRespaldoActiva", () => {
   it("apagada por defecto aunque haya clave", () => {
@@ -12,28 +12,30 @@ describe("iaRespaldoActiva", () => {
   });
 });
 
-describe("construirContexto", () => {
-  it("sin paquetes lo dice explícitamente", () => {
-    expect(construirContexto([])).toBe("El cliente no tiene paquetes abiertos.");
+describe("lectura de la IA", () => {
+  const hora = (desde: number, hasta: number | null = null, dia: "hoy" | "manana" = "hoy") => ({ intencion: "hora" as const, desde, hasta, dia });
+
+  it("una salida rara se trata como 'otra'", () => {
+    expect(interpretarSalida({ intencion: "borrar_todo" }).intencion).toBe("otra");
+    expect(interpretarSalida(null).intencion).toBe("otra");
   });
 
-  it("lista cada paquete con su estado y su horario preferido", () => {
-    const texto = construirContexto([
-      { id: "1", estado: "notificado", nombre_etiqueta: "Ana", ventana_horaria: "mediodia", hora_preferida: null },
-    ]);
-    expect(texto).toContain("Ana");
-    expect(texto).toContain("notificado");
-    expect(texto).toContain("mediodia");
-  });
-});
-
-describe("interpretarSalida", () => {
-  it("acepta una respuesta válida", () => {
-    expect(interpretarSalida({ accion: "responder", texto: "Hola" })).toEqual({ accion: "responder", texto: "Hola" });
+  it("recorta al horario de entrega", () => {
+    expect(rangoDeLectura(hora(8, 22), 8 * 60)).toEqual({ desde: 9, hasta: 19, dia: "hoy" });
+    expect(rangoDeLectura(hora(20, 21), 8 * 60)).toBeNull();
+    expect(rangoDeLectura(hora(14), 8 * 60)).toEqual({ desde: 14, hasta: 15, dia: "hoy" });
   });
 
-  it("si la salida no es válida, pasa a una persona en vez de inventar", () => {
-    expect(interpretarSalida({ accion: "cualquier_cosa" })).toEqual({ accion: "pasar_a_persona", texto: "" });
-    expect(interpretarSalida(null)).toEqual({ accion: "pasar_a_persona", texto: "" });
+  it("si ya no da tiempo hoy, es mañana", () => {
+    expect(rangoDeLectura(hora(12, 13), 11 * 60 + 31)?.dia).toBe("hoy");
+    expect(rangoDeLectura(hora(12, 13), 12 * 60 + 45)?.dia).toBe("manana");
+  });
+
+  it("solo la intención 'hora' cambia horas", () => {
+    expect(rangoDeLectura({ intencion: "pregunta_horario", desde: 12, hasta: 13, dia: "hoy" }, 600)).toBeNull();
+  });
+
+  it("da a Claude la hora actual, lo acordado y el mensaje", () => {
+    expect(contextoDelMensaje("11:31", null, "toy en casa")).toContain("ninguna todavía");
   });
 });

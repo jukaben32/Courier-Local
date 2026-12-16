@@ -130,7 +130,13 @@ async function confirmarCoordinacion(admin: Admin, telefono: string, paqueteIds:
  */
 export async function procesarEntrante(
   entrante: Entrante,
-  opciones: { soloLoEntendido?: boolean; /** Lo que escribió el cliente tal cual ("2", "a la 1"). */ textoOriginal?: string } = {}
+  opciones: {
+    soloLoEntendido?: boolean;
+    /** Lo que escribió el cliente tal cual ("2", "a la 1"). */
+    textoOriginal?: string;
+    /** El cliente ya tenía hora y ubicación y está pidiendo otra hora. */
+    permitirCambio?: boolean;
+  } = {}
 ): Promise<void> {
   const admin = createAdminClient();
   // Una hora elegida de un menú equivale a un rango de una hora
@@ -215,8 +221,8 @@ export async function procesarEntrante(
   }
 
   if (entrante.tipo === "rango") {
-    // Ya quedó coordinado (hora y ubicación): cualquier cambio lo arregla con el repartidor, el bot no insiste
-    if (abiertos.some((p) => p.estado === "confirmado" && tieneUbicacion(p))) return;
+    // Ya quedó coordinado (hora y ubicación): solo se cambia si quien llama sabe que pidió otra hora
+    if (!opciones.permitirCambio && abiertos.some((p) => p.estado === "confirmado" && tieneUbicacion(p))) return;
 
     await admin
       .from("paquetes")

@@ -144,3 +144,30 @@ describe("acuses (no necesitan respuesta)", () => {
     expect(esAcuse(texto)).toBe(false);
   });
 });
+
+describe("habla dominicana y casos del 16-dic", () => {
+  // 11:31 am en RD
+  const ONCE_Y_MEDIA = new Date("2026-12-16T15:31:00Z");
+
+  it("de 12 a 1 escrito a las 11:31 es HOY (antes lo mandaba a mañana)", () => {
+    expect(interpretarRango("Puedo de 12 a 1 de la tarde", ONCE_Y_MEDIA)).toEqual({ desde: 12, hasta: 13, dia: "hoy" });
+  });
+
+  it.each([
+    ["toy en casa", 11, 13],
+    ["a la do", 14, 15],
+    ["de do a cuatro", 14, 16],
+    ["12.2", 12, 14],
+    ["12/2", 12, 14],
+    ["a partir de las 4", 16, 19],
+    ["depue de la sei", 18, 19],
+    ["Tiene que ser hoy", 12, 19],
+    ["Si, estaré disponible el día de hoy para recibir", 12, 19],
+  ])("%s", (texto, desde, hasta) => {
+    expect(interpretarRango(texto, ONCE_Y_MEDIA)).toEqual({ desde, hasta, dia: "hoy" });
+  });
+
+  it.each(["ahorita le digo", "horita llego", "no puedo el día de hoy"])("no es 'ahora': %s", (texto) => {
+    expect(interpretarRango(texto, ONCE_Y_MEDIA)).toBeNull();
+  });
+});
