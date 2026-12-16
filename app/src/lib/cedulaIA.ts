@@ -1,7 +1,7 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
+import { conexionClaude, hayClaveClaude } from "./claude";
 import { IaNoConfigurada } from "./etiqueta";
 
 const CedulaLeida = z.object({
@@ -17,12 +17,13 @@ export type CedulaLeida = z.infer<typeof CedulaLeida>;
  * Lo que no se vea con claridad se devuelve como null; nunca se adivinan dígitos.
  */
 export async function leerCedula(imagenBase64: string): Promise<CedulaLeida> {
-  if (!process.env.ANTHROPIC_API_KEY) throw new IaNoConfigurada();
+  if (!hayClaveClaude()) throw new IaNoConfigurada();
 
-  const client = new Anthropic();
+  const { client, model, extra } = conexionClaude("claude-opus-5-5", { privado: true });
   const respuesta = await client.messages.parse({
-    model: "claude-opus-5-5",
-    max_tokens: 1000,
+    model,
+    ...extra,
+    max_tokens: 4000,
     system:
       "Lees fotos de cédulas de identidad de República Dominicana. Copia nombre y número exactamente " +
       "como están impresos. Si la imagen no es una cédula, está borrosa o un dato no se ve completo, " +

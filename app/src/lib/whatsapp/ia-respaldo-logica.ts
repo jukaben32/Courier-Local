@@ -8,8 +8,6 @@ import type { RangoHoras } from "./rango";
 
 /** Modelo económico para entender mensajes (la lectura de cédulas sigue con Opus en cedulaIA.ts). */
 export const MODELO_RESPALDO = "claude-haiku-5-5";
-/** El mismo modelo, con el nombre que usa OpenRouter. */
-export const MODELO_OPENROUTER = "anthropic/claude-haiku-5.5";
 
 export const LecturaIA = z.object({
   intencion: z.enum(["hora", "fuera_de_horario", "pregunta_horario", "direccion", "acuse", "otra"]),

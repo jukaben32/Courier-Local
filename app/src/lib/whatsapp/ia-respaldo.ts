@@ -1,10 +1,9 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { conexionClaude } from "@/lib/claude";
 import {
   LECTURA_DESCONOCIDA,
   LecturaIA,
-  MODELO_OPENROUTER,
   MODELO_RESPALDO,
   contextoDelMensaje,
   iaRespaldoActiva,
@@ -14,18 +13,9 @@ import {
 import { horaLocalRD } from "./mensajes";
 import { configHorasDesdeEntorno } from "./proveedor";
 
-/** Con OPENROUTER_API_KEY se llega a Claude a través de OpenRouter; si no, directo con ANTHROPIC_API_KEY. */
-function conexion() {
-  const opciones = { timeout: 15_000, maxRetries: 1 };
-  const openrouter = process.env.OPENROUTER_API_KEY?.trim();
-  return openrouter
-    ? { client: new Anthropic({ ...opciones, baseURL: "https://openrouter.ai/api", authToken: openrouter, apiKey: null }), model: MODELO_OPENROUTER }
-    : { client: new Anthropic(opciones), model: MODELO_RESPALDO };
-}
-
 /** Pregunta a Claude qué quiso decir el cliente. Lanza si la llamada falla. */
 export async function preguntarALaIA(mensaje: string, programado: string | null, horaActual: string = horaLocalRD()): Promise<LecturaIA> {
-  const { client, model } = conexion();
+  const { client, model } = conexionClaude(MODELO_RESPALDO, { timeout: 15_000 });
   const respuesta = await client.messages.parse({
     model,
     max_tokens: 500,

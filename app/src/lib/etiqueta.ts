@@ -1,7 +1,7 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
+import { conexionClaude, hayClaveClaude } from "./claude";
 
 const EtiquetaLeida = z.object({
   guia: z.string().nullable().describe("Número de guía o código de seguimiento impreso en la etiqueta"),
@@ -17,7 +17,7 @@ export type TipoImagen = "image/jpeg" | "image/png" | "image/webp";
 
 export class IaNoConfigurada extends Error {
   constructor() {
-    super("Falta ANTHROPIC_API_KEY en las variables de entorno del servidor.");
+    super("Falta la clave de la IA (OPENROUTER_API_KEY o ANTHROPIC_API_KEY) en el servidor.");
   }
 }
 
@@ -30,12 +30,13 @@ export async function leerEtiqueta(
   tipo: TipoImagen,
   sectores: string[]
 ): Promise<EtiquetaLeida> {
-  if (!process.env.ANTHROPIC_API_KEY) throw new IaNoConfigurada();
+  if (!hayClaveClaude()) throw new IaNoConfigurada();
 
-  const client = new Anthropic();
+  const { client, model, extra } = conexionClaude("claude-opus-5-5", { privado: true });
   const respuesta = await client.messages.parse({
-    model: "claude-opus-5-5",
-    max_tokens: 2000,
+    model,
+    ...extra,
+    max_tokens: 4000,
     system:
       "Lees fotos de etiquetas de paquetes de un courier en República Dominicana. " +
       "Copia los datos exactamente como están impresos. Si un dato no se ve con claridad, " +
