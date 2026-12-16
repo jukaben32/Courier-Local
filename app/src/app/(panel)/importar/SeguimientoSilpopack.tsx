@@ -21,7 +21,7 @@ export function SeguimientoSilpopack({ resumen, ahora }: { resumen: ResumenSilpo
     <section className="space-y-3 rounded-xl border border-linea bg-tarjeta p-4" aria-label="Seguimiento con Silpopack">
       <h2 className="text-lg font-semibold">Seguimiento con Silpopack</h2>
       <p className="text-sm text-tinta-2">
-        Cada 2 horas (de 10 am a 10 pm) se lee Silpopack: los paquetes entregados allá se cierran aquí solos. Ya no hace falta empezar de cero cada día.
+        Cada 2 horas (de 10 am a 10 pm) se lee Silpopack: los paquetes entregados allá se cierran aquí solos. No hay que borrar nada: cada día se suma al anterior.
       </p>
 
       {!resumen ? (

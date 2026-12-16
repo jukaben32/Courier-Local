@@ -6,7 +6,6 @@ import type { SectorOpcion } from "../recibir/FormularioRecibir";
 import { EstadoEnvio } from "./EstadoEnvio";
 import { FormaDeTrabajo } from "./FormaDeTrabajo";
 import { ImportarListado } from "./ImportarListado";
-import { LimpiarDia } from "./LimpiarDia";
 import { SeguimientoSilpopack } from "./SeguimientoSilpopack";
 import { leerResumenSilpopack } from "@/lib/silpopackDatos";
 
@@ -26,8 +25,7 @@ export default async function PaginaImportar() {
   const supabase = await createClient();
   const usuario = await obtenerUsuarioActual();
   const ajustes = await leerAjustes();
-  const [{ count: totalPaquetes }, { data: sectoresBD }, { data: historial, error: errorHistorial }, estadoEnvio] = await Promise.all([
-    supabase.from("paquetes").select("id", { count: "exact", head: true }),
+  const [{ data: sectoresBD }, { data: historial, error: errorHistorial }, estadoEnvio] = await Promise.all([
     supabase.from("sectores").select("id, nombre, zonas(nombre)").order("nombre"),
     supabase.from("importaciones").select("id, archivo, total_filas, importadas, omitidas, created_at").order("created_at", { ascending: false }).limit(10),
     leerEstadoEnvio(supabase),
@@ -62,7 +60,6 @@ export default async function PaginaImportar() {
 
       <SeguimientoSilpopack resumen={await leerResumenSilpopack()} ahora={new Date().getTime()} />
 
-      {usuario?.rol === "dueno" && <LimpiarDia paquetes={totalPaquetes ?? 0} />}
 
       {importaciones.length > 0 && (
         <section className="space-y-2">
