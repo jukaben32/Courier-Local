@@ -77,6 +77,24 @@ describe("resumirHoy", () => {
     expect(r.embudo.porAvisar).toBe(1);
   });
 
+  it("suma lo que Silpopack dio por entregado hoy, sin contar dos veces el que ya está en la aplicación", () => {
+    const r = resumirHoy({
+      hoy: HOY,
+      inicioHoy: INICIO,
+      paquetes: [],
+      entregas: [{ repartidor: "Ana", resultado: "entregado", paqueteId: "a" }],
+      entregasSilpopack: [
+        { paqueteId: "a", repartidor: "Ana" },
+        { paqueteId: "b", repartidor: "Ana" },
+        { paqueteId: "c", repartidor: "Luis" },
+      ],
+      mensajes: [],
+    });
+    expect(r.embudo.entregados).toBe(3);
+    expect(r.repartidores.find((x) => x.nombre === "Ana")?.entregadosHoy).toBe(2);
+    expect(r.repartidores.find((x) => x.nombre === "Luis")?.entregadosHoy).toBe(1);
+  });
+
   it("sin datos todo es cero", () => {
     const r = resumirHoy({ hoy: HOY, inicioHoy: INICIO, paquetes: [], entregas: [], mensajes: [] });
     expect(Object.values(r.embudo).every((n) => n === 0)).toBe(true);

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { porcentaje } from "@/lib/formato";
 import { cargarEnVivo } from "@/lib/enVivoDatos";
-import { ESTADOS_POR_ENTREGAR, resumirHoy, type EntregaHoy, type MensajeHoy, type PaqueteHoy } from "@/lib/hoy";
+import { ESTADOS_POR_ENTREGAR, resumirHoy, type EntregaHoy, type EntregaSilpopackHoy, type MensajeHoy, type PaqueteHoy } from "@/lib/hoy";
 import { diaDeRD } from "@/lib/periodoPago";
 import { calcularMetricas, type EntregaM, type MensajeM, type PaqueteM } from "@/lib/metricas";
 import { leerTodo } from "@/lib/paginar";
@@ -123,11 +123,21 @@ export default async function PaginaResumen() {
   const hoyRD = diaDeRD(new Date());
   const inicioHoy = new Date(`${hoyRD}T00:00:00-04:00`).toISOString();
   const columnasHoy = "id, estado, fecha_recibido, dia_entrega, ubicacion_entrega_lat, direccion_entrega_texto, repartidores:repartidor_asignado_id(nombre)";
-  const [porEntregarDb, llegaronDb, entregasHoyDb, mensajesHoyDb, { count: excepciones }, enVivo] = await Promise.all([
+  const [porEntregarDb, llegaronDb, entregasHoyDb, silpopackHoyDb, mensajesHoyDb, { count: excepciones }, enVivo] = await Promise.all([
     leerTodo<FilaPaqueteHoy>((a, b) => supabase.from("paquetes").select(columnasHoy).in("estado", ESTADOS_POR_ENTREGAR).order("id").range(a, b)),
     leerTodo<FilaPaqueteHoy>((a, b) => supabase.from("paquetes").select(columnasHoy).gte("fecha_recibido", inicioHoy).order("id").range(a, b)),
-    leerTodo<{ resultado: string; repartidores: { nombre: string } | null }>((a, b) =>
-      supabase.from("entregas").select("resultado, repartidores(nombre)").gte("creado_en", inicioHoy).order("id").range(a, b)
+    leerTodo<{ paquete_id: string; resultado: string; repartidores: { nombre: string } | null }>((a, b) =>
+      supabase.from("entregas").select("paquete_id, resultado, repartidores(nombre)").gte("creado_en", inicioHoy).order("id").range(a, b)
+    ),
+    // Entregados hoy que Silpopack dio por entregados (se cierran solos, sin pasar por la aplicación)
+    leerTodo<{ id: string; repartidores: { nombre: string } | null }>((a, b) =>
+      supabase
+        .from("paquetes")
+        .select("id, repartidores:repartidor_asignado_id(nombre)")
+        .eq("estado", "entregado")
+        .like("datos_listado->>SILPOPACK_TERMINADO", `${hoyRD}%`)
+        .order("id")
+        .range(a, b)
     ),
     leerTodo<MensajeHoy>((a, b) =>
       supabase.from("mensajes_whatsapp").select("telefono, direccion").gte("creado_en", inicioHoy).order("id").range(a, b)
@@ -146,7 +156,8 @@ export default async function PaginaResumen() {
       tieneUbicacion: f.ubicacion_entrega_lat !== null || !!f.direccion_entrega_texto,
       repartidor: f.repartidores?.nombre ?? null,
     })),
-    entregas: entregasHoyDb.map<EntregaHoy>((f) => ({ repartidor: f.repartidores?.nombre ?? null, resultado: f.resultado })),
+    entregas: entregasHoyDb.map<EntregaHoy>((f) => ({ repartidor: f.repartidores?.nombre ?? null, resultado: f.resultado, paqueteId: f.paquete_id })),
+    entregasSilpopack: silpopackHoyDb.map<EntregaSilpopackHoy>((f) => ({ paqueteId: f.id, repartidor: f.repartidores?.nombre ?? null })),
     mensajes: mensajesHoyDb,
   });
   const alertas = {

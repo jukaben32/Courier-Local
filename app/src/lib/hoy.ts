@@ -14,6 +14,14 @@ export interface PaqueteHoy {
 export interface EntregaHoy {
   repartidor: string | null;
   resultado: string;
+  /** Paquete de esa entrega (para no contarlo dos veces si Silpopack también lo dio por entregado). */
+  paqueteId?: string;
+}
+
+/** Paquete que Silpopack dio por entregado hoy (no pasó por la aplicación, así que no tiene fila en entregas). */
+export interface EntregaSilpopackHoy {
+  paqueteId: string;
+  repartidor: string | null;
 }
 
 export interface MensajeHoy {
@@ -52,6 +60,8 @@ export function resumirHoy(entrada: {
   paquetes: PaqueteHoy[];
   entregas: EntregaHoy[];
   mensajes: MensajeHoy[];
+  /** Entregados hoy según Silpopack; se suman a los de la aplicación sin repetir ninguno. */
+  entregasSilpopack?: EntregaSilpopackHoy[];
   /** "YYYY-MM-DD" de hoy en RD. */
   hoy: string;
   /** ISO del inicio del día en RD. */
@@ -63,7 +73,10 @@ export function resumirHoy(entrada: {
   const porEntregar = paquetes.filter((p) => ESTADOS_POR_ENTREGAR.includes(p.estado));
   const esDeHoy = (p: PaqueteHoy) => !p.diaEntrega || p.diaEntrega <= hoy;
   const confirmadosHoy = porEntregar.filter((p) => p.estado === "confirmado" && esDeHoy(p));
-  const entregadas = entregas.filter((e) => e.resultado === "entregado");
+  const deLaApp = entregas.filter((e) => e.resultado === "entregado");
+  const yaContados = new Set(deLaApp.map((e) => e.paqueteId).filter(Boolean));
+  const deSilpopack = (entrada.entregasSilpopack ?? []).filter((s) => !yaContados.has(s.paqueteId));
+  const entregadas = [...deLaApp, ...deSilpopack.map((s) => ({ repartidor: s.repartidor, resultado: "entregado" }))];
 
   const respondieron = new Set(mensajes.filter((m) => m.direccion === "entrante" && m.telefono).map((m) => m.telefono));
 
