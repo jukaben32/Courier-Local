@@ -53,7 +53,25 @@ describe("planificar", () => {
   });
 
   it("nunca reabre un paquete cerrado", () => {
-    const plan = planificar([paquete("SP1", "entregado"), paquete("SP2", "devuelto")], unaPorGuia([fila("SP1", "Paquete en entrega"), fila("SP2", "Entregado con éxito")]), resolver);
+    const plan = planificar(
+      [paquete("SP1", "entregado"), { ...paquete("SP2", "devuelto"), motivo_devolucion: "no_localizable" }, { ...paquete("SP3", "devuelto"), motivo_devolucion: null }],
+      unaPorGuia([fila("SP1", "Paquete en entrega"), fila("SP2", "Entregado con éxito"), fila("SP3", "Entregado con éxito")]),
+      resolver
+    );
+    expect(plan.cambios.every((c) => c.estado === undefined)).toBe(true);
+    expect(plan.entregados).toBe(0);
+  });
+
+  it("un devuelto por el cierre automático que Silpopack dice entregado pasa a entregado", () => {
+    const sinRespuesta = { ...paquete("SP1", "devuelto"), motivo_devolucion: "sin_respuesta_destinatario" };
+    const plan = planificar([sinRespuesta], unaPorGuia([fila("SP1", "Entregado con éxito")]), resolver);
+    expect(plan.cambios.find((c) => c.guia === "SP1")?.estado).toBe("entregado");
+    expect(plan.entregados).toBe(1);
+  });
+
+  it("un devuelto por falta de respuesta sigue devuelto si Silpopack no lo da por entregado", () => {
+    const sinRespuesta = { ...paquete("SP1", "devuelto"), motivo_devolucion: "sin_respuesta_destinatario" };
+    const plan = planificar([sinRespuesta], unaPorGuia([fila("SP1", "Paquete en entrega"), ]), resolver);
     expect(plan.cambios.every((c) => c.estado === undefined)).toBe(true);
     expect(plan.entregados).toBe(0);
   });

@@ -74,6 +74,8 @@ export interface PaqueteActual {
   estado: string;
   repartidor_asignado_id: string | null;
   datos_listado: Record<string, unknown> | null;
+  /** Por qué se devolvió (solo si está devuelto). */
+  motivo_devolucion?: string | null;
 }
 
 export type EstadoNuevo = "entregado" | "intento_fallido" | "devuelto";
@@ -113,8 +115,11 @@ const EN_CAMINO = new Set(["recibido", "notificado", "confirmado", "en_ruta"]);
 const vacio = (t: string) => !t || t === "-";
 
 /**
- * Qué cambiar en cada paquete según Silpopack. Nunca reabre un paquete cerrado, y no cambia el
+ * Qué cambiar en cada paquete según Silpopack. No reabre un paquete cerrado y no cambia el
  * repartidor (eso lo decide la oficina): solo avisa cuando el de Silpopack es otro.
+ * Única excepción: un paquete que el cierre automático de medianoche devolvió "por falta de respuesta"
+ * (sin_respuesta_destinatario) y que Silpopack dice que SÍ se entregó, pasa a entregado: se entregó
+ * después de la última lectura y antes del cierre.
  */
 export function planificar(
   paquetes: PaqueteActual[],
@@ -129,7 +134,9 @@ export function planificar(
     const tipo = clasificarEstado(fila.estado);
 
     let estado: EstadoNuevo | undefined;
-    if (!CERRADOS.has(p.estado)) {
+    if (p.estado === "devuelto" && p.motivo_devolucion === "sin_respuesta_destinatario") {
+      if (tipo === "entregado") estado = "entregado";
+    } else if (!CERRADOS.has(p.estado)) {
       if (tipo === "entregado") estado = "entregado";
       else if (tipo === "fallido") estado = "devuelto";
       else if (tipo === "intento" && EN_CAMINO.has(p.estado)) estado = "intento_fallido";

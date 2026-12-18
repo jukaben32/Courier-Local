@@ -81,7 +81,7 @@ export async function aplicarSilpopack(filas: FilaSilpopack[], origen: ResumenSi
   for (let i = 0; i < guias.length; i += LOTE) {
     const { data, error } = await admin
       .from("paquetes")
-      .select("id, numero_guia, estado, repartidor_asignado_id, datos_listado, destinatarios(nombre)")
+      .select("id, numero_guia, estado, repartidor_asignado_id, datos_listado, motivo_devolucion, destinatarios(nombre)")
       .in("numero_guia", guias.slice(i, i + LOTE));
     if (error) throw new Error("No se pudieron leer los paquetes.");
     paquetes.push(...((data ?? []) as unknown as typeof paquetes));
@@ -103,6 +103,11 @@ export async function aplicarSilpopack(filas: FilaSilpopack[], origen: ResumenSi
     if (cambio.estado === "devuelto") {
       fila.motivo_devolucion = "otro";
       fila.fecha_devolucion = ahora;
+    }
+    // Devuelto por el cierre automático que sí se entregó: deja de figurar como devuelto
+    if (cambio.estado === "entregado" && actual?.estado === "devuelto") {
+      fila.motivo_devolucion = null;
+      fila.fecha_devolucion = null;
     }
     // Solo si sigue como se leyó (si alguien lo cambió mientras tanto, se respeta)
     const { error } = await admin.from("paquetes").update(fila).eq("id", cambio.id).eq("estado", actual?.estado ?? "");
